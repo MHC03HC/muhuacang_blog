@@ -13,7 +13,7 @@ const input = resolve(process.argv[2] || '.output/public')
 const dir = await mkdtemp(join(tmpdir(), 'blog-benchmark-'))
 const emit = data => console.log(JSON.stringify(data))
 const hash = text => createHash('sha256').update(text).digest('hex')
-const routes = ['/', '/blog', '/blog/blog-officially-starts', '/wiki/cpp', '/wiki/gti', '/search']
+const routes = ['/', '/blog', '/wiki', '/blog/blog-officially-starts', '/wiki/cpp', '/wiki/gti', '/search']
 let server, browser
 try {
   await cp(input, dir, { recursive: true })
@@ -148,7 +148,7 @@ try {
       }
       if (route === '/search') {
         for (const q of ['指针', 'C++', '&&', '||', 'Git', 'git', '指针 C++', 'Hello World', '无匹配xyz']) {
-          await page.locator('input[type=search]').fill(q)
+          await page.locator('.search-page input[type=search]').fill(q)
           const start = await page.evaluate(() => { const t = performance.now(); document.querySelector('form[role=search]').requestSubmit(); return t })
           await page.waitForFunction(q => document.querySelector('.page-header [role=status]')?.textContent.includes(`“${q}”`)
             && document.querySelector('.search-result,.post-empty-state'), q)
@@ -158,9 +158,30 @@ try {
         }
       }
       if (route === '/') {
-        const start = await page.evaluate(() => { const t = performance.now(); document.querySelector('header a[href="/search"]').click(); return t })
-        await page.locator('.search-page input').waitFor()
-        emit({ width, navigateMs: await page.evaluate(t => performance.now()-t, start) })
+        const openTimes = []
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const ms = await page.evaluate(async () => {
+            const start = performance.now()
+            document.querySelector('.site-search-link').click()
+            while (!document.activeElement?.matches('.command-palette input')) {
+              if (performance.now() - start > 5000) throw new Error('Search panel did not focus')
+              await new Promise(requestAnimationFrame)
+            }
+            return performance.now() - start
+          })
+          openTimes.push(ms)
+          await page.keyboard.press('Escape')
+          await page.locator('dialog').waitFor({ state: 'hidden' })
+        }
+        const indexRequests = () => page.evaluate(() =>
+          performance.getEntriesByType('resource').filter(entry => new URL(entry.name).pathname === '/search-index.json').length)
+        const beforeQuery = await indexRequests()
+        await page.locator('.site-search-link').click()
+        await page.locator('dialog input').fill('Git')
+        await page.getByRole('dialog').getByRole('option').first().waitFor()
+        await page.getByRole('link', { name: '查看全部搜索结果' }).click()
+        await page.locator('.search-result').first().waitFor()
+        emit({ width, paletteFirstMs: openTimes[0], paletteRepeatMs: openTimes[1], beforeQuery, afterFullSearch: await indexRequests() })
       }
       // Leave the document before the warm navigation, without a hard reload.
       await page.goto('about:blank')

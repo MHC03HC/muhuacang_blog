@@ -15,6 +15,7 @@ export default defineContentConfig({
         excerpt: z.string().optional(),
         date: isoDate,
         updated: isoDate.optional(),
+        category: z.string().default(''),
         author: z.string().default('阿木木'),
         tags: z.array(z.string()).default([])
       })

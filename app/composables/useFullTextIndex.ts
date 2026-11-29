@@ -7,5 +7,5 @@ export const useFullTextIndex = () => {
     const documents = await $fetch<SearchDocument[]>('/search-index.json')
     cached.value = documents
     return documents
-  }, { server: false, immediate: false, deep: false, getCachedData: () => cached.value ?? undefined })
+  }, { server: false, immediate: false, dedupe: 'defer', deep: false, getCachedData: () => cached.value ?? undefined })
 }
