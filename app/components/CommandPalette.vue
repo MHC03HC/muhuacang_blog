@@ -3,6 +3,7 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const dialog = useTemplateRef('dialog')
+const viewport = useDialogViewport(dialog)
 const input = useTemplateRef('input')
 const options = useTemplateRef('options')
 const text = ref('')
@@ -15,6 +16,11 @@ const pendingQuery = computed(() => text.value.trim() !== query.value)
 const visible = computed(() => pendingQuery.value ? [] : results.value.slice(0, 8))
 const labels = { blog: 'Blog', wiki: 'Wiki', project: 'Project' }
 
+function resultPath(item: typeof visible.value[number]) {
+  const hit = item.hits[0]
+  return hit?.reveal ? hit.href : item.document.path
+}
+
 watch(text, (value, _, cleanup) => {
   const term = value.trim()
   if (!term) { query.value = ''; return }
@@ -26,26 +32,16 @@ watch(visible, () => {
   if (options.value) options.value.scrollTop = 0
 })
 
-function resize() {
-  const viewport = window.visualViewport
-  if (viewport && dialog.value) {
-    dialog.value.style.setProperty('--visible-height', viewport.height + 'px')
-    dialog.value.style.setProperty('--visible-top', viewport.offsetTop + 'px')
-  }
-}
 function syncDialog() {
   const el = dialog.value
   if (!el) return
   if (props.open) {
-    resize()
-    window.visualViewport?.addEventListener('resize', resize)
-    window.visualViewport?.addEventListener('scroll', resize)
+    viewport.start()
     el.showModal()
     input.value?.focus({ preventScroll: true })
   } else {
     el.close()
-    window.visualViewport?.removeEventListener('resize', resize)
-    window.visualViewport?.removeEventListener('scroll', resize)
+    viewport.stop()
     text.value = ''
     query.value = ''
     composing.value = false
@@ -54,8 +50,6 @@ function syncDialog() {
 onMounted(syncDialog)
 watch(() => props.open, syncDialog, { flush: 'post' })
 onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener('resize', resize)
-  window.visualViewport?.removeEventListener('scroll', resize)
   dialog.value?.close()
 })
 
@@ -92,7 +86,7 @@ function keydown(event: KeyboardEvent) {
   if (event.target !== input.value || !visible.value.length) return
   if (event.key === 'Enter') {
     event.preventDefault()
-    choose(visible.value[active.value]!.document.path)
+    choose(resultPath(visible.value[active.value]!))
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     const count = visible.value.length
@@ -104,7 +98,7 @@ function keydown(event: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="command-palette" aria-label="快捷搜索" aria-modal="true"
+    <dialog ref="dialog" class="command-palette" data-reader-modal aria-label="快捷搜索" aria-modal="true"
       @keydown="keydown" @cancel.prevent="!composing && emit('close')"
       @click.self="backdropClick">
       <div class="palette-bar">
@@ -132,7 +126,7 @@ function keydown(event: KeyboardEvent) {
       <p v-else-if="!visible.length" role="status">没有找到相关内容，可以缩短或更换关键词。</p>
       <ul v-show="visible.length" id="palette-results" ref="options" role="listbox" aria-label="快捷搜索结果">
         <li v-for="(item, index) in visible" :id="'palette-option-' + index" :key="item.document.path"
-          role="option" :aria-selected="active === index" @click="choose(item.document.path)">
+          role="option" :aria-selected="active === index" @click="choose(resultPath(item))">
           <span class="palette-kind">{{ labels[item.document.kind] }}</span>
           <strong><SearchHighlight :text="item.document.title" :query="query" /></strong>
           <span v-if="item.hits[0]?.snippet || item.summary" class="palette-summary">
@@ -150,7 +144,6 @@ function keydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-:global(html:has(.command-palette[open])) { overflow: hidden; }
 .command-palette {
   position: fixed;
   inset: calc(var(--visible-top, 0px) + min(9vh, 4rem)) 0 auto;

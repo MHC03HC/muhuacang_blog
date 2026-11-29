@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { diagramFilename, prepareDiagramSvg } from '~/utils/diagramSvg'
+
 const props = defineProps<{ source: string, filename?: string }>()
 const theme = useResolvedTheme()
 const figure = ref<HTMLElement>()
@@ -9,6 +11,8 @@ const picture = shallowRef<Picture>()
 const variants = new Map<string, Picture>()
 const error = ref('')
 const id = `diagram-${useId()}`
+const disclosure = useReaderDisclosure()
+const exportName = computed(() => diagramFilename(props.filename))
 let observer: IntersectionObserver | undefined
 let visibilityTimer: ReturnType<typeof setTimeout>
 let renderedTheme: string | undefined
@@ -24,7 +28,7 @@ onMounted(() => {
     // A fast scroll can cross several diagrams in one frame. Start expensive
     // layout only when the reader stays near this diagram.
     clearTimeout(visibilityTimer)
-    if (entry?.isIntersecting) visibilityTimer = setTimeout(() => { near.value = true }, 120)
+    if (entry?.isIntersecting) visibilityTimer = setTimeout(() => { near.value = true }, 100)
     else near.value = false
   }, { rootMargin: '250px' })
   observer.observe(figure.value!)
@@ -48,13 +52,10 @@ watch([near, theme], async ([visible, color], _, onCleanup) => {
     if (!current || !host.value) return
     const svg = await renderMermaid(id, props.source, color, host.value, () => current)
     if (!svg || !current) return
-    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
-    const root = doc.documentElement
-    if (root.localName !== 'svg') throw new Error('无效的 SVG。')
-    const width = Number(root.getAttribute('viewBox')?.trim().split(/[\s,]+/)[2]) || 0
+    const sanitized = prepareDiagramSvg(svg)
     // Image embedding keeps generated SVG outside the page's active DOM.
-    const blob = new Blob([svg], { type: 'image/svg+xml' })
-    const next = { url: URL.createObjectURL(blob), width, alt: doc.querySelector('title')?.textContent || props.filename || 'Mermaid 技术图表' }
+    const blob = new Blob([sanitized.svg], { type: 'image/svg+xml' })
+    const next = { url: URL.createObjectURL(blob), width: sanitized.width, alt: sanitized.title || props.filename || 'Mermaid 技术图表' }
     if (blob.size <= 128 * 1024) variants.set(color, next)
     showPicture(next, color)
   } catch (cause) {
@@ -79,6 +80,12 @@ onBeforeUnmount(() => {
         :style="picture.width ? { width: `${picture.width}px`, minWidth: `${picture.width * 0.65}px` } : undefined">
     </div>
     <pre v-else tabindex="0" aria-label="Mermaid 图表源码"><code>{{ source }}</code></pre>
+    <button type="button" class="reader-control reader-js diagram-open" aria-haspopup="dialog"
+      @click="disclosure.open($event.currentTarget as HTMLElement)">
+      {{ picture ? '查看图表' : '查看 Mermaid 源码' }}
+    </button>
+    <LazyArticleMediaViewer v-if="disclosure.isOpen.value" :title="picture?.alt || filename || 'Mermaid 源码'"
+      :src="picture?.url" :source="source" :download="exportName" @close="disclosure.close()" />
     <div ref="host" class="diagram-measure" aria-hidden="true" inert />
   </figure>
 </template>

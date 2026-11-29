@@ -1,4 +1,4 @@
-export type SearchSection = { heading: string; anchor: string; content: string }
+export type SearchSection = { heading: string; anchor: string; content: string; reveal?: true }
 export type SearchDocument = {
   kind: 'blog' | 'wiki' | 'project'
   path: string
@@ -110,6 +110,7 @@ export const searchDocuments = (documents: SearchDocument[], query: string) => {
       return [{
         heading: section.heading || '文章内容',
         href: document.path + (section.anchor ? `#${encodeURIComponent(section.anchor)}` : ''),
+        reveal: section.reveal,
         content: section.content,
         score: [coverage, Number(heading.trim().replace(/\s+/gu, ' ') === phrase), countMatches(heading), countMatches(content)]
       }]
