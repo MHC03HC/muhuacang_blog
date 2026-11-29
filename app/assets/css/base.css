@@ -54,3 +54,6 @@ button { touch-action: manipulation; }
   transform: translateY(-200%);
 }
 .skip-link:focus { transform: translateY(0); }
+html:has(dialog[data-reader-modal][open]) {
+  overflow: hidden;
+}

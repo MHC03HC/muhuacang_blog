@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 
+provide('reader-linked-image', true)
+
 const props = defineProps({
   href: {
     type: String,

@@ -27,6 +27,8 @@ export const collectTocItems = (body: unknown): ContentTocItem[] => {
   const visit = (node: unknown) => {
     if (!Array.isArray(node)) return
     const [tag, attrs] = node
+    if (tag === 'section' && attrs && typeof attrs === 'object'
+      && ('dataFootnotes' in attrs || 'data-footnotes' in attrs)) return
     if (typeof tag === 'string' && /^h[1-6]$/.test(tag)) {
       const id = attrs && typeof attrs === 'object' ? (attrs as Record<string, unknown>).id : null
       if (typeof id === 'string') fallback.push({ id, text: textOf(node), depth: Number(tag[1]) })
@@ -36,7 +38,8 @@ export const collectTocItems = (body: unknown): ContentTocItem[] => {
   }
   visit(content.value)
   const officialIds = new Set(official.map((item) => item.id))
-  return fallback.some((item) => !officialIds.has(item.id)) ? fallback : official
+  const fallbackIds = new Set(fallback.map(item => item.id))
+  return fallback.some((item) => !officialIds.has(item.id)) ? fallback : official.filter(item => fallbackIds.has(item.id))
 }
 
 

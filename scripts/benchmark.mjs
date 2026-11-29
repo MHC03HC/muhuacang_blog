@@ -15,6 +15,33 @@ const emit = data => console.log(JSON.stringify(data))
 const hash = text => createHash('sha256').update(text).digest('hex')
 const routes = ['/', '/blog', '/wiki', '/blog/blog-officially-starts', '/wiki/cpp', '/wiki/gti', '/search']
 let server, browser
+
+async function measureReader(page, trigger) {
+  if (!await trigger.count()) return { available: false }
+  await trigger.scrollIntoViewIfNeeded()
+  const measurements = []
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ms = await trigger.evaluate(async button => {
+      const start = performance.now()
+      button.click()
+      while (true) {
+        const dialog = document.querySelector('.reader-dialog[open]')
+        const image = dialog?.querySelector('img')
+        if (image) {
+          await image.decode()
+          return performance.now() - start
+        }
+        if (performance.now() - start > 5000) throw new Error('Reader dialog did not open')
+        await new Promise(requestAnimationFrame)
+      }
+    })
+    measurements.push(ms)
+    await page.keyboard.press('Escape')
+    await page.locator('.reader-dialog').waitFor({ state: 'hidden' })
+  }
+  return { available: true, firstMs: measurements[0], repeatMs: measurements[1] }
+}
+
 try {
   await cp(input, dir, { recursive: true })
   const projectRoutes = new Set()
@@ -23,7 +50,7 @@ try {
   for (const file of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!file.isFile()) continue
     const path = join(file.parentPath, file.name)
-    const projectRoute = path.slice(dir.length).match(/^(\/projects(?:\/[^/]+)?)\/index\.html$/)?.[1]
+    const projectRoute = path.slice(dir.length).replaceAll('\\', '/').match(/^(\/projects(?:\/[^/]+)?)\/index\.html$/)?.[1]
     if (projectRoute) projectRoutes.add(projectRoute)
     const data = await readFile(path)
     deployment += data.length
@@ -38,7 +65,8 @@ try {
   browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_BIN })
   emit({ node: process.version, os: release(), cpu: cpus()[0].model, browser: browser.version(),
     throttling: 'none', viewportHeight: 900,
-    deployment, deployJS: scripts.reduce((n, [, bytes]) => n + bytes, 0), largest: scripts.sort((a,b) => b[1]-a[1]).slice(0,6) })
+    deployment, jsFiles: scripts.length, deployJS: scripts.reduce((n, [, bytes]) => n + bytes, 0),
+    largest: scripts.sort((a,b) => b[1]-a[1]).slice(0,6) })
   const projectList = projectRoutes.delete('/projects') ? ['/projects'] : []
   const projectSample = [...projectRoutes].sort().slice(0, 1)
   for (const width of [360, 768, 1440]) for (const route of [...routes, ...projectList, ...projectSample]) {
@@ -182,6 +210,25 @@ try {
         await page.getByRole('link', { name: '查看全部搜索结果' }).click()
         await page.locator('.search-result').first().waitFor()
         emit({ width, paletteFirstMs: openTimes[0], paletteRepeatMs: openTimes[1], beforeQuery, afterFullSearch: await indexRequests() })
+      }
+      if (route === '/wiki/cpp') {
+        const inline = page.locator('img[alt="C++ 关键字表"]').first()
+        await inline.scrollIntoViewIfNeeded()
+        const sources = await inline.evaluate(async image => { await image.decode(); return [image.currentSrc, image.src] })
+        const requests = []
+        const track = request => { if (sources.includes(request.url())) requests.push(request.url()) }
+        page.on('request', track)
+        const imageViewer = await measureReader(page, page.locator('.article-image-open').first())
+        page.off('request', track)
+        emit({ width, route, imageViewer, repeatedImageRequests: requests.length })
+      }
+      if (route === '/wiki/gti') {
+        const diagram = page.locator('.article-diagram').first()
+        await diagram.scrollIntoViewIfNeeded()
+        const inline = diagram.locator('img')
+        const before = await inline.getAttribute('src')
+        const svgViewer = await measureReader(page, diagram.locator('.diagram-open'))
+        emit({ width, route, svgViewer, sameSvgAfterViewing: before === await inline.getAttribute('src') })
       }
       // Leave the document before the warm navigation, without a hard reload.
       await page.goto('about:blank')

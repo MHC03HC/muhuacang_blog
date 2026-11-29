@@ -5,21 +5,12 @@ const route = useRoute()
 const { preference, setPreference } = useTheme()
 
 const paletteUsed = ref(false)
-const paletteOpen = ref(false)
-let opener: HTMLElement | null = null
+const { isOpen: paletteOpen, open, close } = useReaderDisclosure()
 
-function openSearch() {
-  if (paletteOpen.value) return
-  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  paletteUsed.value = true
-  paletteOpen.value = true
-}
-function closeSearch() {
-  if (!paletteOpen.value) return
-  paletteOpen.value = false
-  nextTick(() => {
-    if (opener?.isConnected) opener.focus({ preventScroll: true })
-  })
+function openSearch(event?: MouseEvent) {
+  const trigger = event?.currentTarget ?? document.activeElement
+  if (trigger instanceof HTMLElement) open(trigger)
+  if (paletteOpen.value) paletteUsed.value = true
 }
 function shortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
@@ -29,13 +20,11 @@ function shortcut(event: KeyboardEvent) {
   if (!command && !slash) return
   if (event.composedPath().some(node => node instanceof HTMLElement
     && (node.isContentEditable || node.matches('input, textarea, select, [role="textbox"]')))) return
-  if (document.querySelector('dialog[open], [aria-modal="true"]:not(dialog):not([hidden]), :popover-open')) return
-  event.preventDefault()
   openSearch()
+  if (paletteOpen.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('keydown', shortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
-watch(() => route.fullPath, closeSearch)
 
 const navItems = [
   { to: '/', label: '首页' },
@@ -110,6 +99,6 @@ const isActive = (to: string) => {
         </div>
       </div>
     </div>
-    <LazyCommandPalette v-if="paletteUsed" :open="paletteOpen" @close="closeSearch" />
+    <LazyCommandPalette v-if="paletteUsed" :open="paletteOpen" @close="close()" />
   </header>
 </template>

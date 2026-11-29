@@ -3,8 +3,8 @@ import { after, before, test } from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import sirv from 'sirv'
@@ -12,17 +12,21 @@ import sirv from 'sirv'
 const sampleTitle = '构建样例 & C++ <T> 与 </script>'
 const sampleSlug = 'feed-integration-sample'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-let workspace, browser, server, base, mermaidChunks, searchChunk, paletteChunk
+let workspace, browser, server, base, mermaidChunks, searchChunk, paletteChunk, viewerChunks
 
 before(async () => {
-  workspace = await mkdtemp(join(tmpdir(), 'blog-reader-'))
+  const buildRoot = join(root, '.data')
+  await mkdir(buildRoot, { recursive: true })
+  workspace = await mkdtemp(join(buildRoot, 'blog-reader-'))
   for (const name of ['app', 'server', 'content', 'public', 'nuxt.config.ts', 'content.config.ts', 'project-schema.ts', 'scripts', 'package.json', 'tsconfig.json', '.nuxtrc']) {
     await cp(join(root, name), join(workspace, name), { recursive: true })
   }
   await cp(join(root, 'tests/fixtures/reading.md'), join(workspace, 'content/wiki/reading-fixture.md'))
+  await cp(join(root, 'tests/fixtures/reading-experience.md'), join(workspace, 'content/wiki/reading-experience-fixture.md'))
   await cp(join(root, 'tests/fixtures/project.md'), join(workspace, 'content/projects/project-fixture.md'))
   await mkdir(join(workspace, 'public/images/projects'), { recursive: true })
   await cp(join(root, 'public/images/avatar.webp'), join(workspace, 'public/images/projects/fixture.webp'))
+  await writeFile(join(workspace, 'public/images/reading-missing.webp'), 'Invalid image bytes')
   // This post exists only in the isolated build and exercises automatic feed discovery.
   await writeFile(join(workspace, 'content/posts/new-article.md'), `---
 title: ${JSON.stringify(sampleTitle)}
@@ -44,6 +48,10 @@ date: 2026-06-08
   assert.ok(mermaidChunks.size > 1)
   paletteChunk = manifest['components/CommandPalette.vue'].file
   searchChunk = manifest['pages/search.vue'].file
+  viewerChunks = new Set(Object.entries(manifest)
+    .filter(([key]) => /components\/(ArticleMediaViewer|ReaderDialog)\.vue/.test(key))
+    .map(([, entry]) => entry.file))
+  assert.ok(viewerChunks.size > 0)
   const serve = sirv(join(workspace, '.output/public'))
   const fallback = await readFile(join(workspace, '.output/public/404.html'))
   server = createServer((req, res) => serve(req, res, () => {
@@ -61,12 +69,13 @@ after(async () => {
   if (workspace) await rm(workspace, { recursive: true, force: true })
 })
 
-async function open(t, width, path) {
+async function open(t, width, path, configure) {
   const context = await browser.newContext({
     viewport: { width, height: 820 }, reducedMotion: 'reduce', colorScheme: 'light',
     permissions: ['clipboard-read', 'clipboard-write']
   })
   const page = await context.newPage()
+  if (configure) await configure(page)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', msg => {
@@ -264,7 +273,7 @@ for (const width of [360, 768, 1440]) {
     const panel = body.getByRole('tabpanel')
     assert.equal(await panel.getAttribute('aria-labelledby'), await body.getByRole('tab', { name: 'C++' }).getAttribute('id'))
     assert.equal(await panel.locator('.code-filename').textContent(), 'main.cpp')
-    await panel.getByRole('button').click()
+    await panel.getByRole('button', { name: '复制当前代码块' }).click()
     assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), 'int main() { return 0; }\n')
     await body.getByRole('tab', { name: 'C++' }).press('Home')
     assert.equal(await panel.locator('pre.shiki .line').textContent(), 'print("Python")\n')
@@ -333,6 +342,7 @@ for (const width of [360, 768, 1440]) {
     assert.deepEqual(diagramRequests, [])
     assert.equal(await page.locator('.katex').count(), 0)
     assert.ok(!paths.some(path => /katex|ArticleMathStyles|jetbrains-mono/i.test(path)))
+    assert.ok(!paths.some(path => viewerChunks.has(basename(path))))
     await assertFits(page)
 
     const nav = page.getByRole('navigation', { name: '主导航' })
@@ -740,4 +750,330 @@ test('shortcuts respect editors, composition and other dialogs, and browser back
   await page.waitForURL('**/wiki')
   await panel.waitFor({ state: 'hidden' })
   assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== 'hidden'))
+})
+
+const experiencePath = '/wiki/reading-experience-fixture'
+const originalFence = 'import torch\n\n\tvalue = 3\nprint(value)\n\n'
+
+function experience(t, width, hash = '') {
+  return open(t, width, experiencePath + hash, async page => {
+    await page.route('https://fixture-images.example.test/sample.webp', route => route.fulfill({
+      path: join(root, 'public/images/avatar.webp'), contentType: 'image/webp'
+    }))
+  })
+}
+
+for (const width of [360, 768, 1440]) {
+  test(width + 'px · fences label languages and support highlighting, folding and exact copying without a modal', async t => {
+    const { page, paths } = await experience(t, width)
+    const highlighted = page.locator('.code-block-shell').filter({ hasText: 'very-long-training-pipeline' })
+    assert.equal(await highlighted.locator('.code-language').textContent(), 'Python')
+    const lines = highlighted.locator('.line')
+    assert.equal(await lines.count(), 5)
+    assert.deepEqual(await highlighted.locator('.line.highlight').evaluateAll(rows => rows.map(row => [...row.parentElement.children].indexOf(row) + 1)), [1, 3, 4])
+    assert.ok(await highlighted.locator('pre').evaluate(el => el.classList.contains('code-numbered') && getComputedStyle(el).getPropertyValue('--code-start').trim() === '40'))
+    assert.ok(await lines.nth(1).evaluate(el => el.getBoundingClientRect().height > 10))
+    const plain = page.locator('pre').filter({ hasText: 'plain text' })
+    assert.equal(await page.locator('.code-block-shell').filter({ has: plain }).locator('.code-language').textContent(), '文本')
+    assert.equal(await plain.locator('.line').count(), 2)
+    assert.ok(!(await plain.getAttribute('class')).includes('code-numbered'))
+    assert.equal(await page.locator('pre.language-unrecognized-fixture-lang .line').count(), 3)
+    assert.deepEqual(await page.locator('pre.language-diff .diff-added, pre.language-diff .diff-removed').allTextContents(), ['-旧值\n', '+新值\n'])
+    assert.equal(await page.locator('pre:not(.language-diff) :is(.diff-added, .diff-removed)').count(), 0)
+
+    const collapsed = page.locator('.code-block-shell').filter({ has: page.getByText('long.txt', { exact: true }) })
+    const fold = collapsed.getByRole('button', { name: /展开全部|折叠代码/ })
+    assert.equal(await collapsed.locator('.line:visible').count(), 20)
+    assert.ok(await collapsed.locator('pre').evaluate(el => el.scrollWidth > el.clientWidth))
+    const full = (await readFile(join(root, 'tests/fixtures/reading-experience.md'), 'utf8')).replace(/\r\n/g, '\n')
+      .split('\x60\x60\x60text [long.txt]\n')[1].split('\x60\x60\x60')[0]
+    const copied = () => page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n')))
+    await collapsed.getByRole('button', { name: '复制当前代码块' }).click()
+    assert.equal(await copied(), full)
+    await fold.click()
+    assert.equal(await collapsed.locator('.line:visible').count(), 35)
+    await fold.click()
+    assert.equal(await collapsed.locator('.line:visible').count(), 20)
+    assert.equal(await page.locator('.code-block-shell').filter({ hasText: 'always-open.txt' }).locator('.line:visible').count(), 31)
+
+    assert.ok(!paths.some(path => viewerChunks.has(basename(path))))
+    assert.equal(await page.locator('.code-toolbar [aria-haspopup="dialog"]').count(), 0)
+    await highlighted.getByRole('button', { name: '复制当前代码块' }).press('Enter')
+    assert.equal(await copied(), originalFence)
+    await highlighted.getByRole('status').filter({ hasText: '已复制' }).waitFor()
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    await page.getByRole('combobox', { name: '外观主题' }).selectOption('dark')
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    await assertFits(page)
+  })
+
+  test(width + 'px · image fallbacks, media gestures, focus restoration and Mermaid export reuse', async t => {
+    const { page, paths } = await experience(t, width)
+    const trigger = page.getByRole('button', { name: '放大图片：普通本地图' })
+    const inline = page.locator('.article-body').getByRole('img', { name: '普通本地图' })
+    await inline.scrollIntoViewIfNeeded()
+    assert.equal(await inline.getAttribute('title'), '原始图片标题')
+    assert.equal(await inline.getAttribute('loading'), 'lazy')
+    await inline.evaluate(img => img.decode())
+    await trigger.scrollIntoViewIfNeeded()
+    await trigger.focus()
+    const scroll = await page.evaluate(() => scrollY)
+    const initialImageRequests = paths.filter(path => path === '/images/avatar.webp').length
+    await trigger.press('Enter')
+    const dialog = page.getByRole('dialog')
+    const image = dialog.locator('img')
+    await image.evaluate(img => img.decode())
+    assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).overflow === 'hidden'))
+    await page.keyboard.press('Control+k')
+    assert.equal(await page.getByRole('dialog').count(), 1)
+    assert.ok(paths.some(path => viewerChunks.has(basename(path))))
+    assert.equal(await image.getAttribute('src'), await inline.evaluate(img => img.currentSrc))
+    assert.equal(paths.filter(path => path === '/images/avatar.webp').length, initialImageRequests)
+    const stage = dialog.locator('.media-stage')
+    const ratio = dialog.locator('output')
+    await dialog.getByRole('button', { name: '原始比例' }).click()
+    assert.equal(await ratio.textContent(), '100%')
+    await stage.dispatchEvent('wheel', { deltaY: -480, clientX: width / 2, clientY: 400 })
+    assert.ok(parseInt(await ratio.textContent()) > 100)
+    for (let i = 0; i < 10; i++) await stage.dispatchEvent('wheel', { deltaY: -400, clientX: width / 2, clientY: 400 })
+    assert.equal(await ratio.textContent(), '500%')
+    const before = await image.getAttribute('style')
+    const rect = await stage.boundingBox()
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 75, y + 55)
+    await page.mouse.up()
+    assert.notEqual(await image.getAttribute('style'), before)
+    await dialog.getByRole('button', { name: '适应窗口' }).click()
+    assert.ok(parseInt(await ratio.textContent()) <= 100)
+    assert.equal(await dialog.getByRole('link', { name: '打开原图' }).getAttribute('href'), base + '/images/avatar.webp')
+    await stage.focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '关闭查看器')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(await trigger.evaluate(el => el === document.activeElement))
+    assert.ok(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== 'hidden'))
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) < 3)
+    await page.getByRole('img', { name: '无图示例' }).scrollIntoViewIfNeeded()
+    await page.getByRole('status').filter({ hasText: '无图示例' }).waitFor()
+    assert.equal(await page.getByRole('button', { name: '放大图片：无图示例' }).count(), 0)
+    const linked = page.getByRole('link', { name: '链接图片' })
+    assert.equal(await linked.locator('button').count(), 0)
+    assert.equal(await linked.getAttribute('href'), '/about')
+    await page.getByRole('button', { name: '放大图片：远程示例' }).click()
+    assert.equal(await dialog.getByRole('link', { name: '打开原图' }).getAttribute('href'), 'https://fixture-images.example.test/sample.webp')
+    await page.keyboard.press('Escape')
+    const diagram = page.locator('.article-diagram').filter({ hasText: '安全流程' })
+    await diagram.scrollIntoViewIfNeeded()
+    const drawing = diagram.locator('img')
+    await drawing.evaluate(img => img.decode())
+    const blob = await drawing.getAttribute('src')
+    await diagram.getByRole('button', { name: '查看图表' }).click()
+    assert.equal(await dialog.locator('img').getAttribute('src'), blob)
+    const svgLink = dialog.getByRole('link', { name: '导出 SVG' })
+    assert.equal(await svgLink.getAttribute('href'), blob)
+    assert.equal(await svgLink.getAttribute('download'), 'mermaid-安全流程.svg')
+    const exported = await svgLink.evaluate(async link => {
+      const text = await (await fetch(link.href)).text()
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+      return { root: doc.documentElement.localName, width: doc.documentElement.getAttribute('width'),
+        viewBox: doc.documentElement.getAttribute('viewBox'), scripts: doc.querySelectorAll('script, foreignObject, [onload]').length,
+        styles: doc.querySelector('style')?.textContent }
+    })
+    assert.equal(exported.root, 'svg')
+    assert.ok(parseFloat(exported.width) > 0 && exported.viewBox)
+    assert.equal(exported.scripts, 0)
+    assert.match(exported.styles, /stroke|fill/)
+    await dialog.getByRole('button', { name: '查看源码' }).click()
+    await dialog.getByRole('button', { name: '复制 Mermaid 源码' }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n'))),
+      'flowchart LR\n  A[输入] --> B[输出]\n')
+    await page.evaluate(() => {
+      const revoke = URL.revokeObjectURL
+      window.revokedReaderUrls = []
+      URL.revokeObjectURL = url => { window.revokedReaderUrls.push(url); revoke(url) }
+      document.querySelector('.site-nav-link[href="/about"]').click()
+    })
+    await page.waitForURL('**/about')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).overflow !== 'hidden')
+    await page.waitForFunction(url => window.revokedReaderUrls.includes(url), blob)
+    await assertFits(page)
+  })
+
+  test(width + 'px · MDC, KaTeX, footnotes and hidden section links', async t => {
+    const { page } = await experience(t, width)
+    const body = page.locator('.article-body')
+    const callouts = body.getByRole('note')
+    assert.equal(await callouts.count(), 5)
+    assert.equal(await body.getByRole('note', { name: '请先确认' }).getAttribute('data-kind'), 'danger')
+    assert.equal(await body.getByRole('note', { name: '说明' }).getAttribute('data-kind'), 'note')
+    assert.equal(await body.locator('.article-steps > li').count(), 2)
+    assert.equal(await body.locator('.article-steps .katex').count(), 1)
+    assert.equal(await body.locator('.article-steps .code-block-shell').count(), 1)
+    assert.ok(await body.getByRole('img', { name: '步骤图片' }).count())
+    assert.equal(await page.locator('.article-toc-link').filter({ hasText: '准备环境' }).count(), 0)
+    assert.equal(await body.locator('.article-file-tree [data-file-kind="folder"]').count(), 2)
+    assert.match(await body.locator('.article-file-tree').textContent(), /<特殊 & 名称>\.ts/)
+    assert.match(await body.locator('.article-figure').first().locator('figcaption').textContent(), /图 1 手动独立题注/)
+    assert.equal(await body.getByRole('link', { name: '示例来源' }).getAttribute('href'), 'https://example.com/reference')
+    assert.equal(await body.getByRole('link', { name: '危险链接文字' }).count(), 0)
+
+    const details = body.locator('.article-details').filter({ has: page.locator('summary', { hasText: '外层推导' }) }).first()
+    assert.ok(!await details.evaluate(el => el.open))
+    assert.ok(await body.locator('details').filter({ has: page.locator('summary', { hasText: '默认展开' }) }).evaluate(el => el.open))
+    assert.ok(!await body.getByRole('heading', { name: '隐藏推导章节' }).isVisible())
+    const codeTabs = body.getByRole('tablist', { name: '代码语言' })
+    await codeTabs.getByRole('tab', { name: '训练脚本' }).press('End')
+    assert.equal(await codeTabs.getByRole('tab', { name: '配置文件' }).getAttribute('aria-selected'), 'true')
+    const groups = body.getByRole('tablist', { name: '内容选项卡' })
+    assert.equal(await groups.count(), 2)
+    const ids = await body.locator('[role=tab], [role=tabpanel]').evaluateAll(el => el.map(item => item.id))
+    assert.equal(new Set(ids).size, ids.length)
+    await groups.first().getByRole('tab', { name: 'Linux' }).press('ArrowRight')
+    assert.equal(await groups.first().getByRole('tab', { name: 'Windows' }).getAttribute('aria-selected'), 'true')
+    assert.equal(await groups.last().getByRole('tab', { name: 'first' }).getAttribute('aria-selected'), 'true')
+    await groups.first().getByRole('tab', { name: 'Windows' }).press('Home')
+    assert.ok(!await body.getByRole('heading', { name: 'Windows 隐藏小节' }).isVisible())
+
+    await body.getByRole('link', { name: '独立的公式引用' }).click()
+    await atAnchor(page, '#eq-energy')
+    assert.equal(await body.locator('#eq-energy .katex-display').count(), 1)
+    assert.equal(await body.locator('#eq-energy a').textContent(), '(1)')
+    const references = body.locator('[data-footnote-ref]')
+    assert.equal(await references.count(), 2)
+    const referenceIds = await references.evaluateAll(nodes => nodes.map(node => node.id))
+    assert.equal(new Set(referenceIds).size, 2)
+    await references.last().click()
+    await page.waitForFunction(() => document.activeElement.closest('.footnotes') !== null)
+    const backlinks = body.locator('[data-footnote-backref]')
+    await backlinks.last().click()
+    assert.ok(await references.last().evaluate(el => el === document.activeElement))
+    await body.getByRole('button', { name: '复制引用' }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'Vaswani et al. Attention Is All You Need. NeurIPS, 2017.')
+    await body.getByText('BibTeX', { exact: true }).click()
+    await body.getByRole('button', { name: '复制 BibTeX' }).click()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText().then(text => text.replace(/\r\n/g, '\n'))),
+      '@article{vaswani2017,\n  title={Attention Is All You Need},\n  year={2017}\n}\n')
+
+    await page.getByRole('combobox', { name: '外观主题' }).selectOption('dark')
+    await assertFits(page)
+  })
+}
+
+test('hidden search sections and direct hash reveal nested details and independent panels', async t => {
+  const { page } = await experience(t, 1440, '#隐藏推导章节')
+  const details = page.locator('.article-body details').filter({ has: page.locator('summary', { hasText: /推导/ }) })
+  await atAnchor(page, '#隐藏推导章节')
+  assert.deepEqual(await details.evaluateAll(items => items.map(item => item.open)), [true, true])
+  const index = await (await fetch(base + '/search-index.json')).json()
+  const document = index.find(item => item.path === experiencePath)
+  const needle = token => document.sections.find(section => section.content.includes(token))
+  assert.equal(needle('nestedDisclosureNeedle').anchor, '隐藏推导章节')
+  assert.match(needle('panelBodyOnlyNeedle').anchor, /^reading-section-\d+-2$/)
+  assert.match(needle('fixtureHiddenCode').anchor, /^reading-section-\d+-2$/)
+  assert.ok(needle('Attention Is All You Need'))
+  assert.ok(document.sections.every(section => !/复制当前代码块|展开全部|复制 BibTeX|关闭查看器/.test(section.content)))
+
+  await page.locator('.site-search-link').click()
+  const paletteInput = page.getByRole('dialog', { name: '快捷搜索' }).getByRole('combobox')
+  await paletteInput.fill('hiddenWindowsNeedle')
+  await page.getByRole('option').filter({ hasText: '技术阅读增强验收' }).waitFor()
+  await paletteInput.press('Enter')
+  await atAnchor(page, '#windows-隐藏小节')
+  assert.equal(await page.getByRole('tab', { name: 'Windows' }).getAttribute('aria-selected'), 'true')
+
+  await page.goto(base + '/search?q=hiddenWindowsNeedle')
+  const result = page.getByRole('link', { name: 'Windows 隐藏小节' })
+  await result.click()
+  await atAnchor(page, '#windows-隐藏小节')
+  assert.equal(await page.getByRole('tab', { name: 'Windows' }).getAttribute('aria-selected'), 'true')
+  await page.getByRole('tab', { name: 'Linux' }).click()
+  const tocLink = page.locator('.article-toc-link').filter({ hasText: 'Windows 隐藏小节' })
+  assert.ok(!await tocLink.evaluate(el => el.classList.contains('is-active')))
+  await tocLink.click()
+  await atAnchor(page, '#windows-隐藏小节')
+  assert.equal(await page.getByRole('tab', { name: 'Windows' }).getAttribute('aria-selected'), 'true')
+  await page.goto(base + experiencePath + '#' + needle('panelBodyOnlyNeedle').anchor)
+  await page.getByText('无标题面板词 panelBodyOnlyNeedle。').waitFor()
+})
+
+test('media touch gestures in an emulated Chromium touch context', async t => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 820 } })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  const session = await context.newCDPSession(page)
+  await page.goto(base + '/wiki/cpp')
+  const trigger = page.locator('.article-image-open').first()
+  await trigger.tap()
+  const dialog = page.getByRole('dialog')
+  const stage = dialog.locator('.media-stage')
+  await dialog.locator('img').evaluate(img => img.decode())
+  const bounds = await stage.boundingBox()
+  const y = Math.round(bounds.y + bounds.height / 2)
+  const x = 180
+  const touch = (type, points) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: points.map(([id, dx, dy]) => ({ id, x: x + dx, y: y + dy }))
+  })
+  const zoom = dialog.locator('output')
+  const before = parseInt(await zoom.textContent())
+  await touch('touchStart', [[1, -30, 0], [2, 30, 0]])
+  await touch('touchMove', [[1, -120, 0], [2, 120, 0]])
+  await touch('touchEnd', [])
+  assert.ok(parseInt(await zoom.textContent()) > before)
+  await dialog.getByRole('button', { name: '原始比例' }).tap()
+  const transform = await dialog.locator('img').getAttribute('style')
+  await touch('touchStart', [[1, 0, 0]])
+  await touch('touchMove', [[1, 70, -40]])
+  await touch('touchEnd', [])
+  assert.notEqual(await dialog.locator('img').getAttribute('style'), transform)
+})
+
+test('SVG sanitizer strips active markup and external resources while retaining local geometry', async () => {
+  const context = await browser.newContext()
+  try {
+    const page = await context.newPage()
+    const implementation = stripTypeScriptTypes(await readFile(join(root, 'app/utils/diagramSvg.ts'), 'utf8'))
+    const result = await page.evaluate(async implementation => {
+      const sanitizer = await import('data:text/javascript;base64,' + btoa(String.fromCharCode(...new TextEncoder().encode(implementation))))
+      return sanitizer.prepareDiagramSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 80 40" width="100%" onclick="ignored()">' +
+        '<script/><foreignObject/><style>@import url(https://example.test/sample.css);</style>' +
+        '<style>@keyframes safe{from{opacity:0}to{opacity:1}}.keep{fill:url(#ok);cursor:url(https://example.test/cursor.svg), auto}</style>' +
+        '<image href="https://example.test/image.svg"/>' +
+        '<linearGradient id="ok"/><rect width="30" height="20" fill="url(#ok)" filter="url(https://example.test/f.svg#x)"/>' +
+        '<use xlink:href="#ok"/><a href="https://example.test/"><text>safe label</text></a></svg>'
+      ).svg
+    }, implementation)
+    assert.match(result, /viewBox="0 0 80 40" width="80" height="40"/)
+    assert.match(result, /fill="url\(#ok\)"/)
+    assert.match(result, /\.keep\{fill:url\(["']?#ok["']?\)/)
+    assert.match(result, /xlink:href="#ok"/)
+    assert.ok(!/<script|<foreignObject|<image|onclick|@import|example\.test/.test(result))
+  } finally {
+    await context.close()
+  }
+})
+
+test('static HTML renders full code, all tabs and native controls without JavaScript', async t => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  await page.route('https://fixture-images.example.test/sample.webp', route => route.fulfill({
+    path: join(root, 'public/images/avatar.webp'), contentType: 'image/webp'
+  }))
+  await page.goto(base + experiencePath)
+  const code = page.locator('.code-block-shell').filter({ has: page.getByText('long.txt', { exact: true }) })
+  assert.equal(await code.locator('.line:visible').count(), 35)
+  assert.equal(await page.locator('.code-tab-list:visible').count(), 0)
+  assert.ok(await page.getByText('无标题面板词 panelBodyOnlyNeedle。').isVisible())
+  await page.getByText('外层推导', { exact: true }).click()
+  await page.getByText('内层推导', { exact: true }).click()
+  assert.ok(await page.getByRole('heading', { name: '隐藏推导章节' }).isVisible())
+  assert.ok(await page.locator('.article-diagram pre').first().isVisible())
+  assert.ok(await page.getByRole('link', { name: '链接图片' }).isVisible())
+  await assertFits(page)
 })
