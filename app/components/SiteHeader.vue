@@ -4,6 +4,39 @@ import type { ThemePreference } from '~/utils/theme'
 const route = useRoute()
 const { preference, setPreference } = useTheme()
 
+const paletteUsed = ref(false)
+const paletteOpen = ref(false)
+let opener: HTMLElement | null = null
+
+function openSearch() {
+  if (paletteOpen.value) return
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  paletteUsed.value = true
+  paletteOpen.value = true
+}
+function closeSearch() {
+  if (!paletteOpen.value) return
+  paletteOpen.value = false
+  nextTick(() => {
+    if (opener?.isConnected) opener.focus({ preventScroll: true })
+  })
+}
+function shortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
+    || event.altKey || event.shiftKey || paletteOpen.value) return
+  const command = event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)
+  const slash = event.key === '/' && !event.ctrlKey && !event.metaKey
+  if (!command && !slash) return
+  if (event.composedPath().some(node => node instanceof HTMLElement
+    && (node.isContentEditable || node.matches('input, textarea, select, [role="textbox"]')))) return
+  if (document.querySelector('dialog[open], [aria-modal="true"]:not(dialog):not([hidden]), :popover-open')) return
+  event.preventDefault()
+  openSearch()
+}
+onMounted(() => window.addEventListener('keydown', shortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
+watch(() => route.fullPath, closeSearch)
+
 const navItems = [
   { to: '/', label: '首页' },
   { to: '/blog', label: '博客' },
@@ -44,18 +77,20 @@ const isActive = (to: string) => {
           </NuxtLink>
         </nav>
 
-        <NuxtLink
-          to="/search"
-          prefetch-on="interaction"
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          :aria-expanded="paletteOpen"
+          @click="openSearch"
           class="theme-toggle site-search-link"
           aria-label="搜索"
-          title="搜索"
+          title="快捷搜索 (Ctrl / ⌘ + K)"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.8-3.8" />
           </svg>
-        </NuxtLink>
+        </button>
 
         <div class="theme-toggle theme-control">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -75,5 +110,6 @@ const isActive = (to: string) => {
         </div>
       </div>
     </div>
+    <LazyCommandPalette v-if="paletteUsed" :open="paletteOpen" @close="closeSearch" />
   </header>
 </template>

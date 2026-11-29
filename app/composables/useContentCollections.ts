@@ -1,3 +1,4 @@
+import { cleanLabel, cleanTags } from '~/utils/contentFacets'
 import { seoConfig } from '~/utils/seo'
 import { projectSummary, sortProjects, type ProjectSummary } from '~/utils/projects'
 
@@ -8,6 +9,7 @@ export type PostSummary = {
   excerpt?: string
   date: string
   author: string
+  category: string
   tags: string[]
 }
 
@@ -28,7 +30,7 @@ const timestamp = (value: string) => {
 export const usePostSummaries = () => {
   return useAsyncData('post-summaries', async (): Promise<PostSummary[]> => {
     const posts = await queryCollection('posts')
-      .select('title', 'slug', 'description', 'excerpt', 'date', 'author', 'tags')
+      .select('title', 'slug', 'description', 'excerpt', 'date', 'author', 'category', 'tags')
       .all()
 
     return posts
@@ -39,7 +41,8 @@ export const usePostSummaries = () => {
         excerpt: post.excerpt,
         date: post.date,
         author: post.author || seoConfig.author,
-        tags: post.tags || []
+        category: cleanLabel(post.category),
+        tags: cleanTags(post.tags)
       }))
       .sort((a, b) => timestamp(b.date) - timestamp(a.date))
   })
@@ -56,8 +59,8 @@ export const useWikiSummaries = () => {
         title: entry.title,
         slug: entry.slug,
         description: entry.description,
-        category: entry.category || '',
-        tags: entry.tags || [],
+        category: cleanLabel(entry.category),
+        tags: cleanTags(entry.tags),
         updated: entry.updated
       }))
       .sort((a, b) => timestamp(b.updated) - timestamp(a.updated))

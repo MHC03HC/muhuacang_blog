@@ -11,7 +11,7 @@ export default defineNuxtConfig({
     },
     '@nuxt/content'
   ],
-  nitro: { prerender: { routes: ['/projects', '/sitemap.xml', '/rss.xml', '/search-index.json'] } },
+  nitro: { prerender: { routes: ['/search', '/projects', '/sitemap.xml', '/rss.xml', '/search-index.json'] } },
   content: {
     renderer: {
       anchorLinks: false
@@ -42,7 +42,7 @@ export default defineNuxtConfig({
   },
   hooks: {
     'build:manifest': (manifest) => {
-      // Keep Mermaid strictly on-demand instead of prefetching its chunks on initial page load.
+      // Keep Mermaid and the command palette on-demand instead of prefetching its chunks on initial page load.
       const seen = new Set<string>()
       const disablePrefetch = (key: string) => {
         if (seen.has(key)) return
@@ -56,7 +56,7 @@ export default defineNuxtConfig({
         for (const dep of entry.dynamicImports || []) disablePrefetch(dep)
       }
       for (const key of Object.keys(manifest)) {
-        if (/renderMermaid|node_modules\/mermaid\//.test(key)) disablePrefetch(key)
+        if (/CommandPalette|renderMermaid|node_modules\/mermaid\//.test(key)) disablePrefetch(key)
       }
     }
   }

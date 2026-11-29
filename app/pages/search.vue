@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { searchDocuments } from '~/utils/fullTextSearch'
 import { formatChineseDate } from '~/utils/date'
 
 const resultLabels = {
@@ -12,13 +11,13 @@ const route = useRoute()
 const router = useRouter()
 const searchInput = ref('')
 const searchQuery = ref('')
-const { data: documents, error, status, execute } = useFullTextIndex()
+const { documents, results, error, status, execute } = useDocumentSearch(searchQuery)
+const { remember } = useRecentSearches()
 
 const syncQuery = () => {
   const value = typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 200) : ''
   searchInput.value = value
   searchQuery.value = value
-  if (value && !documents.value && status.value !== 'pending') void execute()
 }
 // A generated /search page has no query at build time. Apply URL state after
 // hydration so direct links and browser back/forward do not mismatch its HTML.
@@ -27,6 +26,7 @@ watch(() => route.query.q, syncQuery)
 
 const submitSearch = async () => {
   const q = searchInput.value.trim().slice(0, 200)
+  remember(q)
   await router.push({ path: '/search', query: q ? { q } : {} })
   syncQuery()
 }
@@ -34,7 +34,6 @@ const clearSearch = async () => {
   searchInput.value = ''
   await submitSearch()
 }
-const results = computed(() => searchDocuments(documents.value || [], searchQuery.value))
 
 usePageSeo(() => ({
   path: '/search', title: '搜索', robots: 'noindex, follow',
