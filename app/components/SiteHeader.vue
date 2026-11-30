@@ -43,7 +43,7 @@ const isActive = (to: string) => {
 <template>
   <header class="site-header">
     <div class="site-container site-header-inner">
-      <NuxtLink to="/" class="site-brand">
+      <NuxtLink to="/" prefetch-on="interaction" class="site-brand">
         <span class="site-brand-mark">穆</span>
         <span class="site-brand-copy">
           <strong>{{ seoConfig.siteName }}</strong>
@@ -57,7 +57,7 @@ const isActive = (to: string) => {
             v-for="item in navItems"
             :key="item.to"
             :to="item.to"
-            :prefetch-on="item.to === '/projects' ? 'interaction' : 'visibility'"
+            prefetch-on="interaction"
             class="site-nav-link"
             :class="{ 'is-active': isActive(item.to) }"
             :aria-current="isActive(item.to) ? 'page' : undefined"

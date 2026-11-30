@@ -754,7 +754,7 @@
 
 .article-figure { margin: 1.5rem 0; }
 .article-body .article-figure img { margin-bottom: 0.55rem; }
-.article-figure figcaption { padding: var(--space-2) 0; text-align: start; color: var(--text-soft); font-size: var(--font-caption); line-height: 1.6; }
+.article-figure figcaption, .article-diagram figcaption { padding: var(--space-2) 0; text-align: start; color: var(--text-soft); font-size: var(--font-caption); line-height: 1.6; overflow-wrap: anywhere; }
 .article-figure figcaption strong { margin-inline-end: 0.25em; }
 .figure-source { display: block; }
 .article-equation { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.55rem; align-items: center; }
@@ -767,7 +767,6 @@
 .article-body .footnotes :target { background: var(--panel-soft); outline: 1px solid var(--line); }
 .article-body [data-footnote-backref] { padding: 0.25rem; }
 .article-diagram { position: relative; min-width: 0; margin: 1.5rem 0; }
-.article-diagram figcaption { margin-bottom: 0.4rem; color: var(--text-soft); }
 .diagram-open { margin-block-start: 0.4rem; }
 .article-image { position: relative; display: block; }
 .article-image.is-zoomable img { cursor: zoom-in; }

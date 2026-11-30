@@ -24,7 +24,7 @@ export default defineNuxtConfig({
         remarkPlugins: {
           'remark-math': {},
           // Bump this when the afterParse AST representation changes so Nuxt Content invalidates cached documents.
-          'reading-code-source': { instance: preserveCodeSource, options: { version: 2 } }
+          'reading-code-source': { instance: preserveCodeSource, options: { version: 3 } }
         },
         rehypePlugins: { 'rehype-katex': {} },
         highlight: {
@@ -49,7 +49,7 @@ export default defineNuxtConfig({
   hooks: {
     'content:file:afterParse': ({ content }) => enhanceReadingAst(content.body, readingSlots),
     'build:manifest': (manifest) => {
-      // Keep Mermaid and the command palette on-demand instead of prefetching its chunks on initial page load.
+      // Keep optional reader features on demand.
       const seen = new Set<string>()
       const disablePrefetch = (key: string) => {
         if (seen.has(key)) return
@@ -63,7 +63,7 @@ export default defineNuxtConfig({
         for (const dep of entry.dynamicImports || []) disablePrefetch(dep)
       }
       for (const key of Object.keys(manifest)) {
-        if (/CommandPalette|ArticleMediaViewer|ReaderDialog|renderMermaid|node_modules\/mermaid\//.test(key)) disablePrefetch(key)
+        if (/CommandPalette|ArticleMediaViewer|ReaderDialog|VideoPlayer|renderMermaid|node_modules\/mermaid\//.test(key)) disablePrefetch(key)
       }
     }
   }

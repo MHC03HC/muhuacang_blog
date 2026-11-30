@@ -8,11 +8,12 @@ import { stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import sirv from 'sirv'
+import { englishVtt, writeVideoMedia } from '../fixtures/video-media.mjs'
 
 const sampleTitle = '构建样例 & C++ <T> 与 </script>'
 const sampleSlug = 'feed-integration-sample'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-let workspace, browser, server, base, mermaidChunks, searchChunk, paletteChunk, viewerChunks
+let workspace, browser, server, base, mermaidChunks, searchChunk, paletteChunk, viewerChunks, videoChunks
 
 before(async () => {
   const buildRoot = join(root, '.data')
@@ -24,6 +25,12 @@ before(async () => {
   await cp(join(root, 'tests/fixtures/reading.md'), join(workspace, 'content/wiki/reading-fixture.md'))
   await cp(join(root, 'tests/fixtures/reading-experience.md'), join(workspace, 'content/wiki/reading-experience-fixture.md'))
   await cp(join(root, 'tests/fixtures/project.md'), join(workspace, 'content/projects/project-fixture.md'))
+  const videoFixture = await readFile(join(root, 'tests/fixtures/video.md'), 'utf8')
+  const demo = videoFixture.match(/::video-player\r?\n[\s\S]*?\r?\n::(?=\r?\n)/)[0]
+  await writeFile(join(workspace, 'content/wiki/video-fixture.md'), videoFixture)
+  await writeVideoMedia(join(workspace, 'public/video-fixture'))
+  const projectFixture = join(workspace, 'content/projects/project-fixture.md')
+  await writeFile(projectFixture, await readFile(projectFixture, 'utf8') + '\n\n' + demo + '\n')
   await mkdir(join(workspace, 'public/images/projects'), { recursive: true })
   await cp(join(root, 'public/images/avatar.webp'), join(workspace, 'public/images/projects/fixture.webp'))
   await writeFile(join(workspace, 'public/images/reading-missing.webp'), 'Invalid image bytes')
@@ -35,6 +42,8 @@ description: "XML & JSON-LD 测试"
 date: 2026-06-08
 ---
 正文
+
+${demo}
 `)
   await symlink(join(root, 'node_modules'), join(workspace, 'node_modules'), 'dir')
   execFileSync(process.execPath, [join(root, 'node_modules/@nuxt/cli/bin/nuxi.mjs'), 'generate'], {
@@ -52,6 +61,10 @@ date: 2026-06-08
     .filter(([key]) => /components\/(ArticleMediaViewer|ReaderDialog)\.vue/.test(key))
     .map(([, entry]) => entry.file))
   assert.ok(viewerChunks.size > 0)
+  videoChunks = new Set(Object.entries(manifest)
+    .filter(([key]) => /components\/content\/VideoPlayer\.vue/.test(key))
+    .flatMap(([, entry]) => [entry.file, ...(entry.css || [])]))
+  assert.ok(videoChunks.size > 0)
   const serve = sirv(join(workspace, '.output/public'))
   const fallback = await readFile(join(workspace, '.output/public/404.html'))
   server = createServer((req, res) => serve(req, res, () => {
@@ -520,7 +533,8 @@ test('rendered palette, controls, search highlights and Shiki syntax meet contra
     const palette = await measure([['dialog .palette-kind'], ['dialog .palette-summary'], ['dialog mark'], ['dialog footer a']])
     await page.goto(base + '/projects/project-fixture')
     const tokenSelector = '.article-body pre.shiki .line > span'
-    const reading = await measure([['.article-body p'], ['.article-body a'], ['.article-callout strong'], [tokenSelector]])
+    const reading = await measure([['.article-body p'], ['.article-body a'], ['.article-callout strong'], [tokenSelector],
+      ['.video-play'], ['.video-play', 'borderTopColor', 3], ['.article-video figcaption']])
     await page.goto(base + '/wiki/cpp')
     const cpp = await measure([[tokenSelector]])
     await page.goto(base + '/wiki/gti')
@@ -1158,5 +1172,314 @@ test('Wiki facets and long entry titles fit the desktop and narrow reading layou
       assert.ok(filters.y + filters.height <= results.y + 1)
     }
     assert.ok(await title.evaluate(link => link.getBoundingClientRect().right <= innerWidth))
+  }
+})
+
+const videoPath = '/wiki/video-fixture'
+const platformUrls = [
+  'https://player.bilibili.com/player.html?bvid=BV1B7411m7LV&autoplay=0',
+  'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?playsinline=1&autoplay=0'
+]
+const videoRequests = paths => paths.filter(path => /\.(?:mp4|webm|vtt)$/.test(path) || /^\/(?:player\.html|embed\/)/.test(path))
+
+async function openVideo(t, width) {
+  return open(t, width, videoPath, async page => {
+    await page.route('https://captions.example.test/en.vtt', route => route.fulfill({
+      contentType: 'text/vtt', body: englishVtt, headers: { 'Access-Control-Allow-Origin': '*' }
+    }))
+    await page.route(platformUrls[0], route => route.fulfill({ contentType: 'text/html', body: '<h1>Local player substitute</h1>' }))
+    await page.route(platformUrls[1], route => route.fulfill({ contentType: 'text/html', body: '<h1>Playback unavailable (simulated)</h1>' }))
+    await page.addInitScript(() => {
+      window.videoTiming = {}
+      window.videoLayoutShifts = []
+      new PerformanceObserver(list => {
+        window.videoLayoutShifts.push(...list.getEntries().filter(entry => !entry.hadRecentInput).map(entry => entry.value))
+      }).observe({ type: 'layout-shift', buffered: true })
+      document.addEventListener('click', event => {
+        const figure = event.target.closest('.video-play')?.closest('.article-video')
+        if (figure) window.videoTiming[figure.getAttribute('aria-labelledby')] = performance.now()
+      }, true)
+      document.addEventListener('playing', event => {
+        const id = event.target.closest('.article-video')?.getAttribute('aria-labelledby')
+        if (id && typeof window.videoTiming[id] === 'number') {
+          window.videoTiming[id] = { startupMs: performance.now() - window.videoTiming[id] }
+        }
+      }, true)
+    })
+  })
+}
+
+for (const width of [360, 768, 1440]) {
+  test(width + 'px · native video mounts on demand with cover, caption, ratio, playback and WebVTT', async t => {
+    const { page, paths } = await openVideo(t, width)
+    const figures = page.locator('.article-video')
+    assert.equal(await figures.count(), 8)
+    const horizontal = page.getByRole('figure', { name: 'MP4 实验录屏' })
+    const vertical = page.getByRole('figure', { name: '竖版 WebM' })
+    const start = horizontal.getByRole('button', { name: '播放：MP4 实验录屏' })
+    await start.scrollIntoViewIfNeeded()
+    await horizontal.locator('img').evaluate(img => img.decode())
+    assert.equal(await horizontal.locator('img').getAttribute('loading'), 'lazy')
+    assert.match(await horizontal.locator('figcaption').innerText(), /视频 1.*MP4 实验录屏/s)
+    assert.equal(await horizontal.getByRole('link', { name: '实验来源' }).getAttribute('rel'), 'noopener noreferrer')
+    assert.equal(await page.locator('.article-video video, iframe').count(), 0)
+    assert.equal(await vertical.locator('img').count(), 0)
+    assert.deepEqual(videoRequests(paths), [])
+    assert.ok(paths.some(path => videoChunks.has(basename(path))))
+    const box = await horizontal.locator('.video-stage').boundingBox()
+    assert.ok(Math.abs(box.width / box.height - 16 / 9) < 0.02)
+    await assertFits(page)
+    const initial = await page.evaluate(() => {
+      const resources = performance.getEntriesByType('resource')
+      const size = pattern => resources.filter(item => pattern.test(new URL(item.name).pathname))
+        .reduce((total, item) => total + item.transferSize, 0)
+      return {
+        requests: resources.length + 1,
+        bytes: performance.getEntriesByType('navigation')[0].transferSize + size(/./),
+        jsBytes: size(/\.js$/), cssBytes: size(/\.css$/),
+        initialShiftSum: window.videoLayoutShifts.reduce((a, b) => a + b, 0)
+      }
+    })
+
+    await start.press('Enter')
+    const mp4 = horizontal.getByLabel('MP4 实验录屏', { exact: true })
+    await page.waitForFunction(() => {
+      const video = document.querySelector('.article-video video')
+      return video?.readyState >= 2 && !video.paused && document.activeElement === video
+    })
+    assert.ok(videoRequests(paths).includes('/video-fixture/sample.mp4'))
+    if (width === 1440) {
+      const partial = await fetch(base + '/video-fixture/sample.mp4', { headers: { Range: 'bytes=0-127' } })
+      assert.equal(partial.status, 206)
+      assert.match(partial.headers.get('content-type'), /^video\/mp4/)
+      assert.equal((await partial.arrayBuffer()).byteLength, 128)
+    }
+    assert.equal(await mp4.getAttribute('playsinline'), '')
+    assert.equal(await mp4.getAttribute('autoplay'), null)
+    assert.equal(await mp4.getAttribute('loop'), null)
+    assert.equal(await mp4.getAttribute('crossorigin'), 'anonymous')
+    assert.equal(await mp4.locator('track').count(), 3)
+    assert.equal(await mp4.locator('track[default]').getAttribute('srclang'), 'zh-CN')
+    await mp4.evaluate(video => {
+      video.pause()
+      video.currentTime = 2
+      video.playbackRate = 1.25
+      video.volume = 0.25
+      video.muted = true
+      for (const track of video.querySelectorAll('track')) track.track.mode = 'hidden'
+    })
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('video track'), el => el.readyState).join() === '2,2,3')
+    assert.deepEqual(await mp4.evaluate(video => [video.paused, video.currentTime, video.playbackRate, video.volume, video.muted]),
+      [true, 2, 1.25, 0.25, true])
+    assert.deepEqual(await mp4.locator('track').evaluateAll(tracks => tracks.map(el => el.track.cues?.[0]?.text || '')),
+      ['实验字幕', 'Demo caption', ''])
+    await horizontal.getByRole('status').filter({ hasText: '部分字幕无法加载' }).waitFor()
+    if (width === 1440) {
+      await mp4.evaluate(video => video.requestFullscreen())
+      assert.ok(await mp4.evaluate(video => document.fullscreenElement === video))
+      await page.evaluate(() => document.exitFullscreen())
+    }
+    assert.equal((await horizontal.locator('.video-stage').boundingBox()).height, box.height)
+    await mp4.evaluate(video => { video.currentTime = 0; return video.play() })
+    await vertical.getByRole('button', { name: '播放：竖版 WebM' }).click()
+    const webm = vertical.locator('video')
+    await page.waitForFunction(() => {
+      const videos = [...document.querySelectorAll('.article-video video')]
+      return videos.length === 2 && videos[0].paused && !videos[1].paused && videos[1].readyState >= 2
+    })
+    assert.equal(await webm.getAttribute('crossorigin'), null)
+    assert.equal(await webm.locator('track').count(), 0)
+    assert.ok(videoRequests(paths).includes('/video-fixture/sample.webm'))
+    assert.ok((await vertical.locator('.video-stage').boundingBox()).height <= 513)
+    await vertical.getByRole('button', { name: '返回封面' }).click()
+    await webm.waitFor({ state: 'detached' })
+    await page.getByRole('combobox', { name: '外观主题' }).selectOption('dark')
+    await assertFits(page)
+    if (width === 360) {
+      await page.setViewportSize({ width: 820, height: 360 })
+      await assertFits(page)
+    }
+    const timings = await page.evaluate(() => Object.values(window.videoTiming))
+    assert.equal(timings.filter(item => item.startupMs > 0).length, 2)
+    t.diagnostic(JSON.stringify({ width, initial, beforePlaybackMediaRequests: 0, afterPlayback: videoRequests(paths), timings }))
+  })
+}
+
+test('MDC video coexists with reader content and is lazy on Blog, Wiki and Projects', async t => {
+  const { page, paths } = await open(t, 1440, '/')
+  assert.ok(!paths.some(path => videoChunks.has(basename(path))))
+  assert.deepEqual(videoRequests(paths), [])
+  await page.goto(base + '/wiki/cpp')
+  await page.waitForLoadState('networkidle')
+  assert.ok(!paths.some(path => videoChunks.has(basename(path))))
+  assert.deepEqual(videoRequests(paths), [])
+  for (const path of ['/blog/' + sampleSlug, '/projects/project-fixture', videoPath]) {
+    await page.goto(base + path)
+    await page.getByRole('figure', { name: 'MP4 实验录屏' }).waitFor()
+    assert.equal(await page.locator('.article-video video, iframe').count(), 0)
+  }
+  await page.locator('.article-diagram').scrollIntoViewIfNeeded()
+  await page.locator('.article-diagram img').waitFor()
+  assert.ok(await page.getByRole('img', { name: '普通配图' }).count())
+  assert.ok(await page.locator('.article-body .katex').count())
+  assert.ok(await page.locator('.article-body pre').count())
+  assert.equal(await page.locator('.article-toc a').filter({ hasText: 'MP4 实验录屏' }).count(), 0)
+  assert.deepEqual(videoRequests(paths), [])
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  t.after(() => context.close())
+  const staticPage = await context.newPage()
+  await staticPage.goto(base + videoPath)
+  const cover = staticPage.getByRole('figure', { name: 'MP4 实验录屏' })
+  await cover.getByRole('link', { name: '打开原始视频' }).waitFor()
+  assert.ok(!await cover.locator('.video-play').isVisible())
+  assert.equal(await staticPage.locator('.article-video video, iframe').count(), 0)
+})
+
+test('hidden video sections reveal from search or hash and release players on close and navigation', async t => {
+  const { page } = await openVideo(t, 1440)
+  const documents = await (await fetch(base + '/search-index.json')).json()
+  const doc = documents.find(item => item.path === videoPath)
+  const detailsSection = doc.sections.find(section => section.content.includes('detailVideoSearchNeedle'))
+  const panelSection = doc.sections.find(section => section.content.includes('tabVideoSearchNeedle'))
+  assert.ok(doc.sections.some(section => section.content.includes('可搜索的编号演示')))
+  assert.ok(doc.sections.some(section => section.content.includes('实验来源')))
+  assert.ok(doc.sections.every(section => !/sample\.mp4|正在加载视频|重试播放/.test(section.content)))
+  await page.goto(base + videoPath + '#' + detailsSection.anchor)
+  await atAnchor(page, '#' + detailsSection.anchor)
+  const detail = page.getByRole('figure', { name: 'Detail 视频' })
+  await detail.getByRole('button', { name: '播放：Detail 视频' }).click()
+  await page.waitForFunction(() => document.querySelector('.article-details video')?.paused === false)
+  await page.locator('summary').filter({ hasText: '折叠实验' }).click()
+  await detail.locator('video').waitFor({ state: 'detached' })
+  await page.locator('summary').filter({ hasText: '折叠实验' }).click()
+  assert.equal(await detail.locator('video').count(), 0)
+  await page.goto(base + '/search?q=tabVideoSearchNeedle')
+  await page.locator('.search-hit-heading').filter({ hasText: 'experiment' }).click()
+  await atAnchor(page, '#' + panelSection.anchor)
+  const panel = page.getByRole('tabpanel', { name: 'experiment' })
+  await panel.getByRole('button', { name: '播放：Tab 实验视频' }).click()
+  await page.waitForFunction(() => document.querySelector('[role="tabpanel"] video')?.paused === false)
+  await page.getByRole('tab', { name: 'intro' }).click()
+  await page.locator('[role="tabpanel"] video').waitFor({ state: 'detached' })
+  await page.getByRole('tab', { name: 'experiment' }).click()
+  assert.equal(await panel.locator('video').count(), 0)
+  await panel.getByRole('button', { name: '播放：Tab 实验视频' }).click()
+  await page.waitForFunction(() => document.querySelector('[role="tabpanel"] video')?.paused === false)
+  await page.evaluate(() => {
+    window.lastVideo = document.querySelector('[role="tabpanel"] video')
+    document.querySelector('.site-nav-link[href="/about"]').click()
+  })
+  await page.waitForURL('**/about')
+  await page.waitForFunction(() => window.lastVideo.paused && !window.lastVideo.isConnected && !window.lastVideo.getAttribute('src'))
+})
+
+test('video source and poster failures recover and simulated platform embeds only use approved URLs', async t => {
+  const { page, paths } = await openVideo(t, 1440)
+  const failed = page.getByRole('figure', { name: '资源失效回退' })
+  const invalid = page.getByRole('figure', { name: '<script>literal</script>' })
+  assert.ok(await invalid.getByText('视频地址或提供方配置无效。').isVisible())
+  assert.equal(await invalid.locator('script, iframe, [srcdoc], [onerror], a, button').count(), 0)
+  await failed.locator('.video-stage').scrollIntoViewIfNeeded()
+  await failed.locator('img').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('iframe').count(), 0)
+  assert.deepEqual(videoRequests(paths), [])
+  await failed.getByRole('button', { name: '播放：资源失效回退' }).click()
+  await failed.getByRole('status').filter({ hasText: '无法加载视频' }).waitFor()
+  assert.match(await failed.getByRole('link', { name: '打开原始视频' }).getAttribute('href'), /missing\.mp4$/)
+  await failed.getByText('重试播放').click()
+  await failed.getByRole('status').filter({ hasText: '无法加载视频' }).waitFor()
+  await failed.getByRole('button', { name: '返回封面' }).click()
+  for (const [index, name] of ['B 站模拟嵌入', 'YouTube 模拟嵌入'].entries()) {
+    const platform = page.getByRole('figure', { name })
+    await platform.getByRole('button', { name: '播放：' + name }).click()
+    const frame = platform.locator('iframe')
+    assert.equal(await frame.getAttribute('src'), platformUrls[index])
+    assert.equal(await frame.getAttribute('allow'), null)
+    assert.equal(await frame.getAttribute('srcdoc'), null)
+    await platform.frameLocator('iframe').getByText(index === 0 ? 'Local player substitute' : 'Playback unavailable (simulated)').waitFor()
+    const original = platform.getByRole('link', { name: '打开原始视频' })
+    assert.ok(await original.isVisible())
+    assert.equal(await original.getAttribute('href'), index === 0
+      ? 'https://www.bilibili.com/video/BV1B7411m7LV' : 'https://www.youtube.com/watch?v=M7lc1UVf-VE')
+    if (index === 0) {
+      await platform.getByRole('button', { name: '返回封面' }).click()
+      await frame.waitFor({ state: 'detached' })
+    } else {
+      await page.evaluate(() => document.querySelector('.site-nav-link[href="/about"]').click())
+      await page.waitForURL('**/about')
+      await frame.waitFor({ state: 'detached' })
+    }
+  }
+})
+
+test('when programmatic playback is blocked, the mounted native control can still play', async t => {
+  const { page } = await open(t, 768, videoPath, async page => {
+    await page.addInitScript(() => {
+      const play = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function () {
+        HTMLMediaElement.prototype.play = play
+        return Promise.reject(new DOMException('Blocked by browser playback policy', 'NotAllowedError'))
+      }
+    })
+  })
+  const figure = page.getByRole('figure', { name: '竖版 WebM' })
+  await figure.getByRole('button', { name: '播放：竖版 WebM' }).press('Enter')
+  const video = figure.locator('video[controls]')
+  await video.waitFor()
+  assert.equal(await video.evaluate(el => el.paused), true)
+  assert.equal(await figure.getByText('无法加载视频', { exact: false }).count(), 0)
+  await video.evaluate(el => el.play())
+  assert.equal(await video.evaluate(el => el.paused), false)
+})
+
+test('reader, navigation and media fit mobile through ultrawide viewports', async t => {
+  const { page } = await openVideo(t, 1440)
+  for (const route of ['/', '/blog', '/wiki', '/projects', '/about', '/search', videoPath]) {
+    await page.goto(base + route)
+    for (const width of [320, 360, 390, 414, 768, 820, 1024, 1280, 1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 820 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + ' at ' + width)
+    }
+  }
+})
+
+test('video recovers after a failed request and releases each repeated playback session', async t => {
+  const { page } = await openVideo(t, 768)
+  const figure = page.getByRole('figure', { name: '资源失效回退' })
+  await figure.getByRole('button', { name: '播放：资源失效回退' }).click()
+  const retry = figure.getByRole('button', { name: '重试播放：资源失效回退' })
+  await retry.waitFor()
+  await page.route('**/video-fixture/missing.mp4', route => route.fulfill({
+    path: join(workspace, 'public/video-fixture/sample.mp4'), contentType: 'video/mp4'
+  }))
+  await retry.click()
+  for (let cycle = 0; cycle < 3; cycle++) {
+    const video = figure.locator('video')
+    await video.evaluate(async el => {
+      await el.play()
+      await new Promise(resolve => {
+        el.addEventListener('ended', resolve, { once: true })
+        el.currentTime = el.duration - 0.15
+      })
+      await el.play()
+    })
+    const old = await video.elementHandle()
+    await figure.getByRole('button', { name: '返回封面' }).click()
+    await video.waitFor({ state: 'detached' })
+    const released = await old.evaluate(el => ({
+      paused: el.paused,
+      detached: !el.isConnected,
+      source: el.getAttribute('src'),
+      childSources: el.querySelectorAll('source[src], track[src]').length,
+      readyState: el.readyState,
+      buffered: el.buffered.length
+    }))
+    assert.deepEqual(released, {
+      paused: true, detached: true, source: null, childSources: 0, readyState: 0, buffered: 0
+    })
+    await old.dispose()
+    const trigger = figure.getByRole('button', { name: '播放：资源失效回退' })
+    assert.ok(await trigger.evaluate(el => el === document.activeElement))
+    if (cycle < 2) await trigger.press('Enter')
   }
 })

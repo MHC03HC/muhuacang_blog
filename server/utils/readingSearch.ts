@@ -1,5 +1,6 @@
 import { readingSlots } from '../../app/utils/readingSlots'
 import type { SearchSection } from '../../app/utils/fullTextSearch'
+import { videoText } from '../../app/utils/videoMedia'
 
 type Node = [tag: string, props: Record<string, unknown>, ...children: (Node | string)[]]
 export const disclosureTags = ['reader-details', 'tabs', 'code-tabs']
@@ -24,6 +25,9 @@ export function indexReadingSections(body: unknown, sections: SearchSection[]) {
 
   function properties(node: Node) {
     const tag = node[0]
+    if (tag === 'video-player') {
+      return [videoText(node[1]?.title, 160), videoText(node[1]?.caption, 600), videoText(node[1]?.source, 120)].join(' ')
+    }
     if (!Object.hasOwn(metadata, tag)) return ''
     return metadata[tag]!.map(key => node[1]?.[key]).filter(value => typeof value === 'string' || typeof value === 'number').join(' ')
   }

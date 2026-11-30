@@ -52,6 +52,9 @@ function isElement(node, tag) {
   return Array.isArray(node) && typeof node[0] === 'string' && (!tag || node[0] === tag)
 }
 
+const rawMediaTags = new Set(['video', 'iframe', 'frame', 'frameset', 'object', 'embed'])
+const isRawMedia = node => isElement(node) && rawMediaTags.has(node[0].toLowerCase())
+
 function lineNode(text, className) {
   return ['span', { className, emptyLinePlaceholder: true }, text]
 }
@@ -92,6 +95,8 @@ function enhanceCode(pre) {
 
 export function enhanceReadingAst(body, readingSlots) {
   if (body?.type !== 'minimark') return
+  // Route authored video through the validated MDC component.
+  body.value = body.value.filter(node => !isRawMedia(node))
   const ids = new Set()
   const collect = node => {
     if (!isElement(node)) return
@@ -102,6 +107,9 @@ export function enhanceReadingAst(body, readingSlots) {
   let sequence = 0
   function assign(node) {
     if (!isElement(node)) return
+    for (let index = node.length - 1; index >= 2; index--) {
+      if (isRawMedia(node[index])) node.splice(index, 1)
+    }
     const [tag, props, ...children] = node
     if (tag === 'pre') enhanceCode(node)
     if (tag === 'reader-details' || tag === 'tabs' || tag === 'code-tabs') {

@@ -108,6 +108,14 @@ for (const [page, html] of pageHtml) {
   }
 }
 
+// The search route needs its styles before hydration, including on a direct visit.
+for (const [page, expected] of [['search/index.html', true], ['index.html', false]]) {
+  const styles = [...(pageHtml.get(page) || '').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+  if (styles.some(match => /\.search-hits\b/.test(match[1])) !== expected) {
+    failures.push(page + ' 的搜索专用内联样式与路由不匹配。')
+  }
+}
+
 if (failures.length) {
   console.error('静态站点检查失败：')
   failures.forEach((failure) => console.error(`- ${failure}`))
