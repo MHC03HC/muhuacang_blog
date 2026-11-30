@@ -197,6 +197,7 @@ onBeforeUnmount(release)
 .video-stage--embed { min-height: 200px; }
 .video-stage video { background: var(--media-bg); }
 .video-cover { position: relative; padding: 0.5rem; text-align: center; }
+.video-stage img + .video-cover { place-self: end; }
 .video-play, .video-return {
   min-height: 44px;
   padding-inline: 0.75rem;

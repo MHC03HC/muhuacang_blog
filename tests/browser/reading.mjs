@@ -1228,6 +1228,8 @@ for (const width of [360, 768, 1440]) {
     assert.ok(paths.some(path => videoChunks.has(basename(path))))
     const box = await horizontal.locator('.video-stage').boundingBox()
     assert.ok(Math.abs(box.width / box.height - 16 / 9) < 0.02)
+    const buttonBox = await start.boundingBox()
+    assert.ok(buttonBox.y > box.y + box.height / 2, 'keep the center of the poster visible')
     await assertFits(page)
     const initial = await page.evaluate(() => {
       const resources = performance.getEntriesByType('resource')
