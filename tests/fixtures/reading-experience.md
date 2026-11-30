@@ -9,7 +9,7 @@ seo:
 
 # 普通 Markdown
 
-普通段落保留 **粗体** 和 [独立的公式引用](#eq-energy)。
+普通段落保留 **粗体**、[代码章节链接](#代码与差异) 和 [独立的公式引用](#eq-energy)。
 
 - 普通列表
 - 第二项
@@ -283,7 +283,10 @@ $$
 
 Transformer 使用自注意力机制。[^transformer] 再次引用。[^transformer]
 
+单独引用的脚注。[^single]
+
 [^transformer]: Vaswani et al., 2017.
+[^single]: 仅有一个返回位置。
 
 :::references
 ::reference

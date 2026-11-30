@@ -34,6 +34,12 @@ function handleError() {
   failed.value = true
 }
 
+// A cached or prerendered image can fail before Vue attaches its error listener.
+onMounted(() => {
+  const image = imageHost.value?.querySelector('img')
+  if (image?.currentSrc && image.complete && image.naturalWidth === 0) handleError()
+})
+
 function openImage(event: MouseEvent) {
   const image = imageHost.value?.querySelector('img')
   const trigger = imageHost.value?.querySelector('button')

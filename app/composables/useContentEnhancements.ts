@@ -68,6 +68,8 @@ export const useContentEnhancements = (
     if (body.parentElement) observer.observe(body.parentElement)
     const visibilityObserver = new MutationObserver(() => {
       checkVisibility()
+      // A hidden heading must lose aria-current before the next scroll measurement.
+      if (!visibleHeadings.some(heading => heading.id === activeHeadingId.value)) activeHeadingId.value = ''
       schedule()
     })
     if (body.querySelector('details, [data-reading-panel]')) {
@@ -96,7 +98,7 @@ export const useContentEnhancements = (
     return target && contentRef.value?.contains(target) ? target : undefined
   }
 
-  async function revealTarget(hash: string) {
+  async function revealTarget(hash: string, scroll = true) {
     const target = findTarget(hash)
     if (!target) return
     const ancestors: HTMLElement[] = []
@@ -111,7 +113,7 @@ export const useContentEnhancements = (
     if (disposed || !target.isConnected || findTarget(router.currentRoute.value.hash) !== target) return
     if (!target.hasAttribute('tabindex') && !target.matches('a[href], button, summary')) target.tabIndex = -1
     target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: 'start' })
+    if (scroll) target.scrollIntoView({ block: 'start' })
   }
 
   function scrollToHeading(id: string) {
@@ -155,7 +157,8 @@ export const useContentEnhancements = (
   onMounted(enhanceContent)
   watch(contentKey, enhanceContent, { flush: 'post' })
   watch(() => router.currentRoute.value.hash, hash => {
-    if (import.meta.client && hash) void revealTarget(hash)
+    // Nuxt scrolls to the new hash after the panel is revealed and focus is set.
+    if (import.meta.client && hash) void revealTarget(hash, false)
   }, { flush: 'post' })
   onBeforeUnmount(() => {
     disposed = true
