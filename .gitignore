@@ -17,6 +17,15 @@ logs
 /coverage/
 /test-results/
 /playwright-report/
+/public/videos/*
+!/public/videos/published/
+/public/videos/published/**/.*
+/public/videos/published/**/*.part
+/public/videos/published/**/*.part.*
+/public/videos/published/**/*.partial
+/public/videos/published/**/*.partial.*
+/public/videos/published/**/*.tmp
+/public/videos/published/**/*.tmp.*
 
 # Misc
 .DS_Store

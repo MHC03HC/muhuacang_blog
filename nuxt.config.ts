@@ -2,12 +2,16 @@ import { siteOrigin } from './app/utils/seo'
 import { getFeaturedCovers, validateProjectSources } from './scripts/content-sources.mjs'
 import { enhanceReadingAst, preserveCodeSource } from './scripts/reading-markdown.mjs'
 import { readingSlots } from './app/utils/readingSlots'
+import { assertNoPrivateMedia } from './scripts/release-media-guard.mjs'
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
   modules: [
     async (_options, nuxt) => {
       const root = nuxt.options.rootDir
+      if (!nuxt.options.dev) {
+        nuxt.hook('build:before', async () => { await assertNoPrivateMedia(nuxt.options.dir.public) })
+      }
       await validateProjectSources(root)
       nuxt.options.runtimeConfig.public.featuredCovers = await getFeaturedCovers(root)
     },

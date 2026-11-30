@@ -2,8 +2,11 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { parse } from 'yaml'
 import { checkStaticSeo } from './check-static-seo.mjs'
+import { checkPublishedMedia } from './release-media-guard.mjs'
+import { checkMediaReferences } from './static-video-references.mjs'
 
 const outputRoot = resolve('.output/public')
+const media = await checkPublishedMedia(resolve('public'), outputRoot)
 const pageChecks = [
   ['index.html', '探索技术，'],
   ['blog/index.html', '博客文章'],
@@ -36,6 +39,7 @@ const markdownFiles = async (directory) => {
 for (const [collection, route] of [['posts', 'blog'], ['wiki', 'wiki'], ['projects', 'projects']]) {
   for (const file of await markdownFiles(resolve('content', collection))) {
     const markdown = await readFile(file, 'utf8')
+    failures.push(...(await checkMediaReferences(markdown, media.files)).map(error => `${file}：${error}`))
     const frontmatter = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || ''
     const data = parse(frontmatter)
     const slug = data?.slug
@@ -145,3 +149,16 @@ for (const document of index.filter(item => item.path.startsWith('/projects/')))
   if (project.cover && !page.includes(`src="${project.cover}"`)) throw new Error(`项目详情未渲染封面：${document.path}`)
 }
 console.log(`搜索索引 ${index.length} 篇内容，项目列表及项目搜索章节锚点通过。`)
+
+async function deployedBytes(directory) {
+  let bytes = 0
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = resolve(directory, entry.name)
+    if (entry.isDirectory()) bytes += await deployedBytes(path)
+    else if (entry.isFile()) bytes += (await stat(path)).size
+  }
+  return bytes
+}
+
+const { videos, videoBytes, coverBytes, subtitleBytes, totalBytes } = media.stats
+console.log(`正式静态媒体：${videos} 个视频（${videoBytes} B），封面 ${coverBytes} B，字幕 ${subtitleBytes} B，合计 ${totalBytes} B。静态产物共 ${await deployedBytes(outputRoot)} B。`)
