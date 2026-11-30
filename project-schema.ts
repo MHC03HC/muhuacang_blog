@@ -1,4 +1,4 @@
-import { z } from '@nuxt/content'
+import { z } from 'zod'
 import { maxProjectSlugLength, projectDefaults, projectSlugPattern, projectStatuses } from './app/utils/projects.ts'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
