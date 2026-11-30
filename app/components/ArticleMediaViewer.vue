@@ -151,14 +151,14 @@ function keyboard(event: KeyboardEvent) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-2);
   flex: none;
   max-height: 40%;
   overflow: auto;
   padding: 0.4rem 0.65rem;
   border-bottom: 1px solid var(--line);
 }
-.media-tools output { min-width: 3.25rem; text-align: center; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.media-tools output { min-width: 3.25rem; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-caption); }
 .media-stage {
   position: relative;
   display: grid;
@@ -167,7 +167,7 @@ function keyboard(event: KeyboardEvent) {
   min-height: 0;
   overflow: hidden;
   touch-action: none;
-  background: var(--panel-soft);
+  background: var(--media-bg);
 }
 .media-stage:focus-visible { outline-offset: -3px; }
 .media-stage img {

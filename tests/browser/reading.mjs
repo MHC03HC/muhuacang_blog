@@ -1139,3 +1139,24 @@ test('static HTML renders full code, all tabs and native controls without JavaSc
   assert.ok(await page.getByRole('link', { name: '链接图片' }).isVisible())
   await assertFits(page)
 })
+
+test('Wiki facets and long entry titles fit the desktop and narrow reading layouts', async t => {
+  const { page } = await open(t, 1440, '/wiki')
+  const facets = page.locator('.wiki-page .content-filters')
+  const list = page.locator('.wiki-page .post-list')
+  const rail = await facets.boundingBox()
+  const entries = await list.boundingBox()
+  assert.ok(rail.x + rail.width <= entries.x)
+  const title = list.locator('.post-card-title a').first()
+  await title.evaluate(link => { link.textContent = '长标题' + 'ResearchSimulation'.repeat(16) })
+  for (const width of [1024, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    await assertFits(page)
+    if (width < 1024) {
+      const filters = await facets.boundingBox()
+      const results = await list.boundingBox()
+      assert.ok(filters.y + filters.height <= results.y + 1)
+    }
+    assert.ok(await title.evaluate(link => link.getBoundingClientRect().right <= innerWidth))
+  }
+})

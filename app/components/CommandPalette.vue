@@ -148,18 +148,18 @@ function keydown(event: KeyboardEvent) {
   position: fixed;
   inset: calc(var(--visible-top, 0px) + min(9vh, 4rem)) 0 auto;
   margin: 0 auto;
-  width: min(39rem, calc(100% - 1.5rem));
+  width: min(42rem, calc(100% - 1.5rem));
   max-height: calc(min(var(--visible-height, 100dvh), 100dvh) - min(9vh, 4rem) - 1rem);
   padding: var(--space-4);
   background: var(--panel);
   color: var(--text);
   border: var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-dialog);
   box-shadow: var(--shadow);
   overscroll-behavior: contain;
 }
 .command-palette[open] { display: flex; flex-direction: column; gap: var(--space-3); }
-.command-palette::backdrop { background: rgb(8 16 29 / 54%); }
+.command-palette::backdrop { background: var(--dialog-mask); }
 .palette-bar, .history-heading, .history-item, footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 button, footer a { flex: none; color: var(--link); }
 button { background: transparent; border: 0; cursor: pointer; min-height: 2.75rem; padding: 0 .4rem; }
@@ -168,7 +168,7 @@ button { background: transparent; border: 0; cursor: pointer; min-height: 2.75re
 .history-item button:first-child { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
 .history-item + .history-item { border-top: var(--border); }
 ul { list-style: none; margin: 0; padding: 0; }
-li { padding: .65rem .8rem; border-inline-start: 3px solid transparent; cursor: pointer; border-radius: var(--radius-control); }
+li { padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; border-inline-start: 3px solid transparent; cursor: pointer; border-radius: var(--radius-control); }
 li[aria-selected="true"] { background: var(--panel-soft); border-color: var(--accent); }
 li:hover { background: var(--panel-soft); }
 .palette-kind { display: block; color: var(--link); font-size: var(--font-small); }

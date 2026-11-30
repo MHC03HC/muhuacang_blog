@@ -15,8 +15,13 @@ usePageSeo(() => ({ ...seoConfig.pages.about, path: '/about', type: 'profile' })
 
     <div class="about-layout">
       <section class="profile-card">
-        <h2>{{ profile.name }}</h2>
-        <p class="profile-tagline">{{ profile.tagline }}</p>
+        <div class="profile-heading">
+          <img src="/images/avatar.webp" alt="" width="64" height="64" decoding="async">
+          <div>
+            <h2>{{ profile.name }}</h2>
+            <p class="profile-tagline">{{ profile.tagline }}</p>
+          </div>
+        </div>
         <ContactList />
       </section>
       <div class="about-details">

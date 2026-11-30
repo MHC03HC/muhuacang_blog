@@ -50,11 +50,11 @@ function trap(event: KeyboardEvent) {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-dialog);
   background: var(--panel);
   color: var(--text);
 }
-.reader-dialog::backdrop { background: rgb(0 0 0 / 72%); }
+.reader-dialog::backdrop { background: var(--dialog-mask); }
 .reader-dialog-inner { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .reader-dialog-header {
   display: flex;
@@ -63,7 +63,7 @@ function trap(event: KeyboardEvent) {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  padding: 0.45rem 0.75rem;
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 .reader-dialog-header h2 {
