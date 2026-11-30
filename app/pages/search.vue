@@ -100,4 +100,6 @@ usePageSeo(() => ({
   </div>
 </template>
 
-<style src="~/assets/css/search.css"></style>
+<style>
+@import '~/assets/css/search.css';
+</style>
