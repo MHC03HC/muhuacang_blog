@@ -44,6 +44,7 @@ date: 2026-06-08
 正文
 
 ${demo}
+${await readFile(join(root, 'tests/fixtures/control-tutorial.md'), 'utf8')}
 `)
   await symlink(join(root, 'node_modules'), join(workspace, 'node_modules'), 'dir')
   execFileSync(process.execPath, [join(root, 'node_modules/@nuxt/cli/bin/nuxi.mjs'), 'generate'], {
@@ -1483,5 +1484,40 @@ test('video recovers after a failed request and releases each repeated playback 
     const trigger = figure.getByRole('button', { name: '播放：资源失效回退' })
     assert.ok(await trigger.evaluate(el => el === document.activeElement))
     if (cycle < 2) await trigger.press('Enter')
+  }
+})
+
+test('author tutorial renders research notation and diagrams across layouts', async t => {
+  const { page } = await open(t, 390, '/blog/' + sampleSlug)
+  assert.equal(await page.locator('.katex-error').count(), 0)
+  assert.ok(await page.locator('.katex-display').count() >= 7)
+  const diagrams = page.locator('.article-diagram')
+  assert.equal(await diagrams.count(), 7)
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('combobox', { name: '外观主题' }).selectOption(theme)
+    for (const diagram of await diagrams.all()) {
+      await diagram.scrollIntoViewIfNeeded()
+      const img = diagram.locator('img')
+      await img.waitFor({ timeout: 7000 }).catch(async e => { throw new Error(await diagram.innerText(), { cause: e }) })
+      await img.evaluate(el => el.decode())
+    }
+    for (const width of [320, 360, 390, 768, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 820 })
+      await assertFits(page)
+    }
+  }
+  await page.route('https://fixture-images.example.test/sample.webp', route => route.fulfill({
+    path: join(root, 'public/images/avatar.webp'), contentType: 'image/webp'
+  }))
+  for (const [route, title] of [[experiencePath, 'C++ 的输入参数与状态更新'], ['/projects/project-fixture', '阅读组件的工程边界']]) {
+    await page.goto(base + route)
+    await page.locator('.article-body').getByText(title, { exact: true }).waitFor()
+    for (const theme of ['dark', 'light']) {
+      await page.getByRole('combobox', { name: '外观主题' }).selectOption(theme)
+      for (const width of [320, 360, 390, 768, 1024, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 820 })
+        await assertFits(page)
+      }
+    }
   }
 })

@@ -311,3 +311,22 @@ bibtex: |
 
 检查阅读进度及页尾布局。
 
+
+## C++ 的输入参数与状态更新
+
+设状态为 $x$、增量为 $u$。下面两种写法都产生新状态，不修改调用方保存的旧值。用 $x=2,u=-1$ 手算，再考虑整型溢出时这个类比的边界。
+
+C++
+
+```cpp [state.cpp]
+int advance(int x, int u) { return x + u; }
+```
+
+Python
+
+```python [state.py]
+def advance(x, u):
+    return x + u
+```
+
+先读 [C++ 基础](/wiki/cpp)，再回到[代码与差异](#代码与差异)比较两种语言的值传递语义。

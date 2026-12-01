@@ -17,3 +17,27 @@ export const projectSchema = z.object({
   github: z.string().max(240).optional(),
   cover: z.string().max(240).optional()
 })
+
+const articleDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD')
+
+export const postSchema = z.object({
+  title: z.string().min(1),
+  slug: z.string().min(1),
+  description: z.string().min(1),
+  excerpt: z.string().optional(),
+  date: articleDate,
+  updated: articleDate.optional(),
+  category: z.string().default(''),
+  author: z.string().default('阿木木'),
+  tags: z.array(z.string()).default([])
+})
+
+export const wikiSchema = z.object({
+  title: z.string().min(1),
+  slug: z.string().min(1),
+  description: z.string().min(1),
+  category: z.string().default(''),
+  updated: articleDate,
+  tags: z.array(z.string()).default([]),
+  related: z.array(z.string()).default([])
+})
