@@ -257,6 +257,8 @@ inspect 检测文件或目录，prepare 按需复用、重封装或转码，publ
 
 ### 发布前操作
 
+GitHub Actions 在安装依赖后运行 `npm run check:content`。它递归读取三个正式集合，按页面 URL 解析相对链接，并检查站内资源、Wiki 相关文章和正文锚点。P0 错误会使命令退出失败；P1 阅读提醒和 P2 编辑建议可根据文件位置人工复核。草稿和临时样例应保存在三个集合之外；在正式集合中写 `draft: true` 会阻断检查。外站的实时可达性需单独抽查。
+
 1. 将原始笔记和可公开的资源交给 AI，说明集合、主题、读者及深度。要求保留资料出处，区分推导、假设、手算、实测与个人判断。
 2. 保存草稿到对应集合，检查引用的 slug、图片、字幕和视频。运行 `npm run check:content`；单篇用 `npm run check:content -- content/wiki/cpp.md`。命令只读，重复 slug 和项目来源也会跨文件核对。提醒留给作者判断，错误返回非零退出码。工具无法验证数学证明、代码结果或远程文献真伪。
 3. 用 `npm run dev` 打开实际文章路由，检查显示、深浅主题、窄屏、锚点和播放。用干净检出运行 `npm run generate` 和 `npm run check:static`。若 public/videos 中还有本地原件，保留原件，在隔离检出中正式构建。

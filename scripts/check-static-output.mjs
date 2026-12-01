@@ -87,7 +87,7 @@ for (const relativePath of ['favicon.svg', 'images/avatar.webp']) {
 
 // Check local navigation, image resources, and TOC targets in the generated HTML.
 for (const [page, html] of pageHtml) {
-  const base = new URL(page.replace(/index\.html$/, ''), 'https://static-check.invalid/')
+  const base = new URL(page.replace(/(?:^|\/)index\.html$/, ''), 'https://static-check.invalid/')
   for (const match of html.matchAll(/<(a|img)\b[^>]*?\b(?:href|src)="([^"]+)"/g)) {
     const [, tag, raw] = match
     const url = new URL(decodeAttribute(raw), base)

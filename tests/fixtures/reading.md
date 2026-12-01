@@ -119,3 +119,5 @@ $$
 ```bash
 printf '%s\n' 'A long line of source code stays within the code block and can be read by scrolling horizontally.'
 ```
+
+[同级 Wiki 文章](cpp)
