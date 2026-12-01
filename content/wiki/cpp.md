@@ -947,26 +947,31 @@ int main(){
 ```
 
 ## 8.6结构体中const使用场景
-**作用**：防止误操作
+**作用**：传入结构体的地址可以避免复制整个结构体。`const student* p` 允许读取成员，但不能通过 `p` 修改成员；`p` 本身仍可指向另一个 `student`。
+
 ```cpp
-#include<iostream>
-using namespace std; 
-#include<string>
-struct student{
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct student {
     string name;
     int age;
     char score;
 };
-//将函数中的形参改为指针，可以减少内存空间，而且不会复制新的副本出来
-void print2(const student * p){
-    p->name="lisi";//加上const之后这里就是不对的，会报错
-    cout<<p->name<<endl;
-    cout<<p->age<<endl;
-    cout<<p->score<<endl;
+
+void print2(const student* p) {
+    // p->name = "lisi";  // 编译错误：不能通过 p 修改成员
+    cout << p->name << endl;
+    cout << p->age << endl;
+    cout << p->score << endl;
 }
-int main(){
-    student s1={"zhangsan",18,'A'};
-    cout<<s1.name<<endl;
+
+int main() {
+    student s1 = {"zhangsan", 18, 'A'};
+    cout << s1.name << endl;
     print2(&s1);
-    cout<<s1.name<<endl;
+    cout << s1.name << endl;
     return 0;
+}
+```
