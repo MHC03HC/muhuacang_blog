@@ -509,6 +509,12 @@
   text-align: right;
 }
 
+@media (width > 900px) {
+  .article-pagination-center:first-child {
+    grid-column: 2;
+  }
+}
+
 .article-pagination-card strong {
   color: var(--text);
   line-height: 1.45;

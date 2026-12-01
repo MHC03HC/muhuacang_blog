@@ -46,7 +46,7 @@ date: 2026-06-08
 ${demo}
 ${await readFile(join(root, 'tests/fixtures/control-tutorial.md'), 'utf8')}
 `)
-  await symlink(join(root, 'node_modules'), join(workspace, 'node_modules'), 'dir')
+  await symlink(join(root, 'node_modules'), join(workspace, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
   execFileSync(process.execPath, [join(root, 'node_modules/@nuxt/cli/bin/nuxi.mjs'), 'generate'], {
     cwd: workspace, stdio: 'inherit'
   })
@@ -113,6 +113,34 @@ async function open(t, width, path, configure) {
 const assertFits = async page => {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 }
+
+test('Blog pagination follows list order and centers the first return link', async t => {
+  const { page } = await open(t, 1440, '/blog')
+  const urls = await page.locator('.post-list .post-card-title a').evaluateAll(links =>
+    links.map(link => link.getAttribute('href')))
+  assert.ok(urls.length >= 3)
+  for (const index of [0, 1, urls.length - 1]) {
+    await page.goto(base + urls[index])
+    const nav = page.locator('.article-pagination')
+    for (const [selector, expected] of [['.is-prev', urls[index - 1]], ['.is-next', urls[index + 1]]]) {
+      const card = nav.locator(selector)
+      if (expected) assert.equal(await card.getAttribute('href'), expected)
+      else assert.equal(await card.count(), 0)
+    }
+    const back = nav.getByRole('link', { name: '返回全部文章' })
+    assert.equal(await back.getAttribute('href'), '/blog')
+    if (index !== 0) continue
+    for (const width of [320, 360, 390, 768, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 820 })
+      await assertFits(page)
+      const [container, link, next] = await Promise.all([nav.boundingBox(), back.boundingBox(), nav.locator('.is-next').boundingBox()])
+      if (width > 900) {
+        assert.ok(Math.abs(link.x + link.width / 2 - container.x - container.width / 2) < 1)
+        assert.ok(Math.abs(next.x + next.width - container.x - container.width) < 1)
+      } else assert.ok(next.y >= link.y + link.height)
+    }
+  }
+})
 
 test('search index loads once on demand across queries and route changes', async t => {
   const { page, paths, diagramRequests } = await open(t, 1440, '/blog/blog-officially-starts')
