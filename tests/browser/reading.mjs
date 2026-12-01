@@ -710,6 +710,7 @@ test('palette history is bounded, case-insensitive, persistent and only records 
   await input.fill('unconfirmed')
   await input.press('Escape')
   await trigger.click()
+  await dialog.waitFor({ state: 'visible' })
   assert.ok(!await dialog.getByText('unconfirmed').count())
   await dialog.getByRole('link', { name: '打开完整搜索页' }).click()
   const form = page.locator('.search-page-form')
@@ -718,10 +719,18 @@ test('palette history is bounded, case-insensitive, persistent and only records 
     await form.getByRole('button', { name: '搜索', exact: true }).click()
     await page.waitForURL(url => url.searchParams.get('q') === term.trim())
   }
+  const expected = ['EIGHT', 'nine', 'seven', 'six', 'five', 'four', 'three', 'two']
+  const storedHistory = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)
+  assert.deepEqual(await storedHistory(), expected)
   await page.reload()
+  // The search form restores the URL query on mount after static-page hydration.
+  await page.waitForFunction(term => document.querySelector('.search-page-form input')?.value === term, expected[0])
+  assert.deepEqual(await storedHistory(), expected)
   await trigger.click()
-  assert.deepEqual(await dialog.locator('.history-item button:first-child').allTextContents(),
-    ['EIGHT', 'nine', 'seven', 'six', 'five', 'four', 'three', 'two'])
+  await dialog.waitFor({ state: 'visible' })
+  const entries = dialog.locator('.history-item button:first-child')
+  await entries.nth(expected.length - 1).waitFor({ state: 'visible' })
+  assert.deepEqual(await entries.allTextContents(), expected)
   await dialog.getByRole('button', { name: '删除记录 nine' }).click()
   assert.equal(await dialog.locator('.history-item').count(), 7)
   await dialog.getByRole('button', { name: '清空记录' }).click()
