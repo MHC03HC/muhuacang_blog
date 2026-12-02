@@ -6,6 +6,22 @@ type WikiDocument = {
   navParent?: string | null
 }
 
+type WikiTopicDocument = {
+  topic: string
+  topicIndex?: boolean
+}
+
+// Keep one stable entry per topic. A marked index document wins regardless of
+// the collection's date order, while a one-document topic needs no extra data.
+export function wikiTopics<T extends WikiTopicDocument>(entries: T[]) {
+  const topics = new Map<string, T>()
+  for (const entry of entries) {
+    const current = topics.get(entry.topic)
+    if (!current || (entry.topicIndex && !current.topicIndex)) topics.set(entry.topic, entry)
+  }
+  return [...topics.values()]
+}
+
 // Input follows the Wiki index order. Ambiguous references and cycle members become roots.
 export function wikiNavigation<T extends WikiDocument>(entries: T[], topic: string) {
   const docs = entries.filter(doc => doc.topic === topic)

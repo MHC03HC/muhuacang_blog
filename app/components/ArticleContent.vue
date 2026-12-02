@@ -20,7 +20,7 @@ const showToc = computed(() => props.wiki ? tocItems.value.length > 0 : shouldSh
 </script>
 
 <template>
-  <div class="article-layout" :class="{ 'has-toc': showToc }"
+  <div class="article-layout" :class="{ 'has-toc': showToc, 'is-wiki': wiki }"
     :style="headerHeight ? { '--reader-header': `${headerHeight}px` } : undefined">
     <div class="reading-progress" role="progressbar" aria-label="正文阅读进度"
       aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.floor(progress * 100)">
@@ -33,11 +33,13 @@ const showToc = computed(() => props.wiki ? tocItems.value.length > 0 : shouldSh
         </svg>
       </button>
     </Teleport>
+    <slot name="header" />
     <slot />
     <ArticleToc
       v-if="showToc"
       :items="tocItems"
       :active-heading-id="activeHeadingId"
+      :wiki="wiki"
       @navigate="scrollToHeading"
     />
     <div ref="bodyRef" class="article-body">

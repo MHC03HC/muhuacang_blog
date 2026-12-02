@@ -5,6 +5,7 @@ import { buildTocRows, visibleTocRows } from '~/utils/contentToc'
 const props = defineProps<{
   items: ContentTocItem[]
   activeHeadingId: string
+  wiki?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -16,6 +17,10 @@ const collapsed = ref(new Set<string>())
 const rows = computed(() => buildTocRows(props.items))
 const branches = computed(() => rows.value.filter((row) => row.hasChildren))
 const visibleRows = computed(() => visibleTocRows(rows.value, collapsed.value))
+const title = computed(() => props.wiki ? '本文目录' : '文章目录')
+const showTools = computed(() => props.wiki
+  ? branches.value.length >= 2 && props.items.length >= 6
+  : branches.value.length > 0)
 
 const activeVisibleId = computed(() => {
   const active = rows.value.find((row) => row.id === props.activeHeadingId)
@@ -61,7 +66,7 @@ const navigate = async (id: string) => {
 <template>
   <aside class="article-toc">
     <div class="article-toc-card">
-      <p class="article-toc-title article-toc-desktop-title">文章目录</p>
+      <p class="article-toc-title article-toc-desktop-title">{{ title }}</p>
       <button
         type="button"
         class="article-toc-toggle"
@@ -69,11 +74,11 @@ const navigate = async (id: string) => {
         aria-controls="article-toc-links"
         @click="expanded = !expanded"
       >
-        <span>文章目录 · {{ items.length }} 节</span>
+        <span>{{ title }} · {{ items.length }} 节</span>
         <span aria-hidden="true">{{ expanded ? '收起 −' : '展开 +' }}</span>
       </button>
-      <nav ref="nav" id="article-toc-links" aria-label="文章目录" :class="{ 'is-expanded': expanded }">
-        <div v-if="branches.length" class="article-toc-tools">
+      <nav ref="nav" id="article-toc-links" :aria-label="title" :class="{ 'is-expanded': expanded }">
+        <div v-if="showTools" class="article-toc-tools">
           <button type="button" :disabled="!collapsed.size" @click="expandAll">全部展开</button>
           <button type="button" :disabled="collapsed.size === branches.length" @click="collapseAll">全部折叠</button>
         </div>

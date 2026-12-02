@@ -36,6 +36,7 @@ export const wikiSchema = z.object({
   title: z.string().min(1),
   slug: z.string().default(''),
   topic: z.string().default(''),
+  topicIndex: z.boolean().default(false),
   navId: z.string().default(''),
   navParent: z.string().default(''),
   description: z.string().default(''),

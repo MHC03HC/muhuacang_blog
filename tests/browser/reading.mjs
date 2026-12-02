@@ -26,10 +26,14 @@ before(async () => {
   await cp(join(root, 'tests/fixtures/reading-experience.md'), join(workspace, 'content/wiki/reading-experience-fixture.md'))
   await cp(join(root, 'tests/fixtures/project.md'), join(workspace, 'content/projects/project-fixture.md'))
   const wikiTopic = join(workspace, 'content/wiki/reading-fixture')
+  const fixtureSeo = 'seo:\n  robots: noindex, follow\n'
   await mkdir(wikiTopic)
-  await writeFile(join(wikiTopic, 'child.md'), '---\ntitle: 导航样例\n---\n# 同名章节\n正文开头\n## 同名章节\n正文末尾')
-  await writeFile(join(wikiTopic, 'parent.md'), '---\ntitle: 父级示例\nnavId: parent\n---\n# 单节正文')
-  await writeFile(join(wikiTopic, 'nested.md'), '---\ntitle: 子级示例\nnavParent: parent\n---\n正文')
+  await writeFile(join(wikiTopic, 'child.md'), `---\ntitle: 导航样例\n${fixtureSeo}---\n# 同名章节\n正文开头\n## 同名章节\n正文末尾`)
+  await writeFile(join(wikiTopic, 'parent.md'), `---\ntitle: 父级示例\nnavId: parent\n${fixtureSeo}---\n# 单节正文`)
+  await writeFile(join(wikiTopic, 'nested.md'), `---\ntitle: 子级示例\nnavParent: parent\n${fixtureSeo}---\n正文`)
+  for (let index = 1; index <= 8; index++) {
+    await writeFile(join(wikiTopic, `extra-${index}.md`), `---\ntitle: 附加文档 ${index}\n${fixtureSeo}---\n只有正文 ${index}`)
+  }
   const videoFixture = await readFile(join(root, 'tests/fixtures/video.md'), 'utf8')
   const demo = videoFixture.match(/::video-player\r?\n[\s\S]*?\r?\n::(?=\r?\n)/)[0]
   await writeFile(join(workspace, 'content/wiki/video-fixture.md'), videoFixture)
@@ -233,7 +237,7 @@ for (const width of [360, 768, 1440]) {
 
   test(`${width}px · long TOC, hash reload, body progress and keyboard return`, async t => {
     const { page, diagramRequests } = await open(t, width, '/wiki/cpp')
-    const nav = page.getByRole('navigation', { name: '文章目录' })
+    const nav = page.getByRole('navigation', { name: '本文目录' })
     const openToc = async () => {
       if (width <= 900) await page.locator('.article-toc-toggle').click()
     }
@@ -1205,6 +1209,8 @@ test('Wiki facets and long entry titles fit the desktop and narrow reading layou
   const entries = await list.boundingBox()
   assert.ok(rail.x + rail.width <= entries.x)
   const title = list.locator('.post-card-title a').first()
+  assert.equal(await page.locator('.wiki-card').filter({ hasText: '导航样例' }).count(), 0)
+  assert.equal(await page.locator('.wiki-card').filter({ hasText: '阅读组件验收' }).count(), 1)
   await title.evaluate(link => { link.textContent = '长标题' + 'ResearchSimulation'.repeat(16) })
   for (const width of [1024, 820, 390, 320]) {
     await page.setViewportSize({ width, height: 820 })
@@ -1564,30 +1570,38 @@ test('author tutorial renders research notation and diagrams across layouts', as
   }
 })
 
-for (const width of [360, 768, 1440]) {
+for (const width of [360, 768, 1024, 1440, 1920]) {
   test(`Wiki document switching and scoped anchors at ${width}px`, async t => {
     const { page } = await open(t, width, '/wiki/reading-fixture')
     const docs = page.getByRole('navigation', { name: '专题文档' })
-    if (width <= 900) await page.getByRole('button', { name: /专题文档/ }).click()
-    assert.equal(await docs.getByText('子级示例').evaluate(link => link.style.paddingInlineStart), '2ch')
+    if (width < 1180) await page.getByRole('button', { name: /专题文档/ }).click()
+    assert.equal(await docs.getByText('子级示例').evaluate(link => link.style.getPropertyValue('--wiki-depth')), '1')
     await docs.getByRole('link', { name: '父级示例' }).click()
     await page.getByRole('heading', { name: '父级示例', exact: true }).waitFor()
     assert.equal(await page.locator('.article-toc-link').count(), 1)
-    if (width <= 900) await page.getByRole('button', { name: /专题文档/ }).click()
+    if (width < 1180) await page.getByRole('button', { name: /专题文档/ }).click()
+    await docs.getByRole('link', { name: '子级示例' }).click()
+    await page.locator('.article-body').getByText('正文', { exact: true }).waitFor()
+    assert.equal(await page.locator('.article-toc').count(), 0)
+    if (width < 1180) await page.getByRole('button', { name: /专题文档/ }).click()
     await docs.getByRole('link', { name: '导航样例' }).click()
     await page.getByRole('heading', { name: '导航样例', exact: true }).waitFor()
     await assertFits(page)
-    if (width <= 900) await page.locator('.article-toc-toggle').click()
+    if (width < 1180) await page.locator('.article-toc-toggle').click()
     const links = page.locator('.article-toc-link')
     assert.equal(await links.count(), 2)
     assert.notEqual(await links.first().getAttribute('href'), await links.last().getAttribute('href'))
     await links.last().click()
     assert.match(await page.locator('.article-body').innerText(), /正文末尾/)
-    if (width === 1440) {
+    if (width >= 1440) {
       const left = await docs.boundingBox()
       const center = await page.locator('.article-body').boundingBox()
       const right = await page.locator('.article-toc').boundingBox()
       assert.ok(left.x + left.width <= center.x && center.x + center.width <= right.x + 1)
+      await page.setViewportSize({ width, height: 300 })
+      await docs.getByRole('link', { name: '附加文档 8' }).click()
+      await page.waitForURL('**/wiki/reading-fixture-extra-8')
+      await page.waitForFunction(() => document.querySelector('#wiki-document-list').scrollTop > 0)
     }
   })
 }

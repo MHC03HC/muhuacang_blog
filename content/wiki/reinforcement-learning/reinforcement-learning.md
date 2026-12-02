@@ -1,6 +1,7 @@
 ---
 title: 强化学习
 slug: reinforcement-learning
+topicIndex: true
 description: 记录强化学习的基础框架、常见算法路线以及后续学习重点。
 category: 算法学习
 updated: 2026-06-07

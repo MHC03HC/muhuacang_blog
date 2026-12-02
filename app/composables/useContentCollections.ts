@@ -15,6 +15,7 @@ export type PostSummary = {
 
 export type WikiSummary = {
   topic: string
+  topicIndex: boolean
   navId: string
   navParent: string
   title: string
@@ -54,13 +55,14 @@ export const usePostSummaries = () => {
 export const useWikiSummaries = () => {
   return useAsyncData('wiki-summaries', async (): Promise<WikiSummary[]> => {
     const entries = await queryCollection('wiki')
-      .select('title', 'slug', 'description', 'category', 'tags', 'updated', 'topic', 'navId', 'navParent')
+      .select('title', 'slug', 'description', 'category', 'tags', 'updated', 'topic', 'topicIndex', 'navId', 'navParent')
       .all()
 
     return entries
       .map((entry) => ({
         title: entry.title,
         topic: entry.topic,
+        topicIndex: entry.topicIndex,
         navId: entry.navId,
         navParent: entry.navParent,
         slug: entry.slug,

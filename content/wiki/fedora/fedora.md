@@ -1,6 +1,7 @@
 ---
 title: Fedora
 slug: fedora
+topicIndex: true
 description: 记录 Fedora 的安装、环境配置、软件管理以及日常使用问题。
 category: 系统环境
 updated: 2026-06-07

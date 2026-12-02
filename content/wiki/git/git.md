@@ -1,6 +1,7 @@
 ---
 title: git使用教程
 slug: gti
+topicIndex: true
 description: 整理gti完整使用流程，适合初学者。
 category: 教程
 updated: 2026-11-19

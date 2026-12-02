@@ -1,6 +1,7 @@
 ---
 title: C++探索之旅
 slug: cpp
+topicIndex: true
 description: 整理 C++ 在工程开发中的常用语法、调试经验和项目实践记录。
 category: 编程语言
 updated: 2026-11-17

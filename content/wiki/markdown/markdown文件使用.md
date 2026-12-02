@@ -1,6 +1,7 @@
 ---
 title: markdown文件使用教程
 slug: markdown
+topicIndex: true
 description: 整理md文件中常用板块。
 category: 使用教程
 updated: 2026-11-19

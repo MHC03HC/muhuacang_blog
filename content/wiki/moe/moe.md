@@ -1,6 +1,7 @@
 ---
 title: MoE
 slug: moe
+topicIndex: true
 description: 记录 Mixture of Experts 的基础概念、常见结构和后续工程实践方向。
 category: 算法学习
 updated: 2026-06-07

@@ -1,6 +1,7 @@
 ---
 title: Nuxt 博客项目结构
 slug: nuxt-blog-project-structure
+topicIndex: true
 description: 记录当前个人博客项目的目录设计、页面结构和内容组织方式。
 category: 前端项目
 updated: 2026-06-07
