@@ -14,6 +14,9 @@ export type PostSummary = {
 }
 
 export type WikiSummary = {
+  topic: string
+  navId: string
+  navParent: string
   title: string
   slug: string
   description: string
@@ -51,19 +54,22 @@ export const usePostSummaries = () => {
 export const useWikiSummaries = () => {
   return useAsyncData('wiki-summaries', async (): Promise<WikiSummary[]> => {
     const entries = await queryCollection('wiki')
-      .select('title', 'slug', 'description', 'category', 'tags', 'updated')
+      .select('title', 'slug', 'description', 'category', 'tags', 'updated', 'topic', 'navId', 'navParent')
       .all()
 
     return entries
       .map((entry) => ({
         title: entry.title,
+        topic: entry.topic,
+        navId: entry.navId,
+        navParent: entry.navParent,
         slug: entry.slug,
         description: entry.description,
         category: cleanLabel(entry.category),
         tags: cleanTags(entry.tags),
         updated: entry.updated
       }))
-      .sort((a, b) => timestamp(b.updated) - timestamp(a.updated))
+      .sort((a, b) => timestamp(b.updated) - timestamp(a.updated) || a.slug.localeCompare(b.slug))
   })
 }
 

@@ -9,7 +9,7 @@ defineProps<{
 
 <template>
   <article class="wiki-card">
-    <div class="post-card-meta">
+    <div v-if="item.updated" class="post-card-meta">
       <time :datetime="item.updated">{{ formatChineseDate(item.updated) }}</time>
     </div>
 

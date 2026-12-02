@@ -59,7 +59,7 @@ const navigate = async (id: string) => {
 </script>
 
 <template>
-  <aside v-if="items.length >= 2" class="article-toc">
+  <aside class="article-toc">
     <div class="article-toc-card">
       <p class="article-toc-title article-toc-desktop-title">文章目录</p>
       <button

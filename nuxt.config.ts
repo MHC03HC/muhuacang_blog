@@ -1,3 +1,4 @@
+import { wikiFileIdentity } from './scripts/wiki-file.mjs'
 import { siteOrigin } from './app/utils/seo'
 import { getFeaturedCovers, validateProjectSources } from './scripts/content-sources.mjs'
 import { enhanceReadingAst, preserveCodeSource } from './scripts/reading-markdown.mjs'
@@ -51,7 +52,18 @@ export default defineNuxtConfig({
     }
   },
   hooks: {
-    'content:file:afterParse': ({ content }) => enhanceReadingAst(content.body, readingSlots),
+    'content:file:beforeParse': ({ collection, parserOptions }) => {
+      if (collection.name === 'wiki' && parserOptions.markdown) parserOptions.markdown.contentHeading = false
+    },
+    'content:file:afterParse': ({ collection, content }) => {
+      if (collection.name === 'wiki') {
+        Object.assign(content, wikiFileIdentity(content.id.slice('wiki/wiki/'.length), content.slug))
+        for (const key of ['navId', 'navParent']) {
+          content[key] = typeof content[key] === 'string' ? content[key].trim() : ''
+        }
+      }
+      enhanceReadingAst(content.body, readingSlots)
+    },
     'build:manifest': (manifest) => {
       // Keep optional reader features on demand.
       const seen = new Set<string>()

@@ -41,7 +41,7 @@ function checkHead(html, path, article) {
   assert.equal(new URL(attr(alternate, 'href'), url).href, origin + '/rss.xml')
   const description = meta('description')
   assert.ok(description?.trim(), path + ' description')
-  if (article) assert.equal(description, article.description, path)
+  if (article && !(path.startsWith('/wiki/') && article.description === undefined)) assert.equal(description, article.description, path)
   assert.equal(meta('og:title'), title, path)
   assert.equal(meta('og:description'), description, path)
   assert.equal(meta('og:url'), url, path)

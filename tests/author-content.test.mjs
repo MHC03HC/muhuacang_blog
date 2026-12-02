@@ -39,7 +39,7 @@ test('collection diagnostics reject invalid metadata and duplicate routes withou
   const samples = {
     'posts/a': 'title: A\nslug: example\ndescription: A\ndate: 2025-02-29',
     'posts/b': 'title: B\nslug: example\ndescription: B\ndate: 2026-01-01\ntags: Python',
-    'wiki/a': 'title: W\nslug: chapter\ndescription: W\ndate: 2026-01-01',
+    'wiki/a': 'title: W\nslug: chapter\ndescription: W\nupdated: invalid',
     'projects/a': 'title: P\nslug: Bad/Name\ndescription: P'
   }
   for (const [path, data] of Object.entries(samples)) {

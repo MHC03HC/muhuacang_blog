@@ -25,6 +25,11 @@ before(async () => {
   await cp(join(root, 'tests/fixtures/reading.md'), join(workspace, 'content/wiki/reading-fixture.md'))
   await cp(join(root, 'tests/fixtures/reading-experience.md'), join(workspace, 'content/wiki/reading-experience-fixture.md'))
   await cp(join(root, 'tests/fixtures/project.md'), join(workspace, 'content/projects/project-fixture.md'))
+  const wikiTopic = join(workspace, 'content/wiki/reading-fixture')
+  await mkdir(wikiTopic)
+  await writeFile(join(wikiTopic, 'child.md'), '---\ntitle: 导航样例\n---\n# 同名章节\n正文开头\n## 同名章节\n正文末尾')
+  await writeFile(join(wikiTopic, 'parent.md'), '---\ntitle: 父级示例\nnavId: parent\n---\n# 单节正文')
+  await writeFile(join(wikiTopic, 'nested.md'), '---\ntitle: 子级示例\nnavParent: parent\n---\n正文')
   const videoFixture = await readFile(join(root, 'tests/fixtures/video.md'), 'utf8')
   const demo = videoFixture.match(/::video-player\r?\n[\s\S]*?\r?\n::(?=\r?\n)/)[0]
   await writeFile(join(workspace, 'content/wiki/video-fixture.md'), videoFixture)
@@ -1558,3 +1563,31 @@ test('author tutorial renders research notation and diagrams across layouts', as
     }
   }
 })
+
+for (const width of [360, 768, 1440]) {
+  test(`Wiki document switching and scoped anchors at ${width}px`, async t => {
+    const { page } = await open(t, width, '/wiki/reading-fixture')
+    const docs = page.getByRole('navigation', { name: '专题文档' })
+    if (width <= 900) await page.getByRole('button', { name: /专题文档/ }).click()
+    assert.equal(await docs.getByText('子级示例').evaluate(link => link.style.paddingInlineStart), '2ch')
+    await docs.getByRole('link', { name: '父级示例' }).click()
+    await page.getByRole('heading', { name: '父级示例', exact: true }).waitFor()
+    assert.equal(await page.locator('.article-toc-link').count(), 1)
+    if (width <= 900) await page.getByRole('button', { name: /专题文档/ }).click()
+    await docs.getByRole('link', { name: '导航样例' }).click()
+    await page.getByRole('heading', { name: '导航样例', exact: true }).waitFor()
+    await assertFits(page)
+    if (width <= 900) await page.locator('.article-toc-toggle').click()
+    const links = page.locator('.article-toc-link')
+    assert.equal(await links.count(), 2)
+    assert.notEqual(await links.first().getAttribute('href'), await links.last().getAttribute('href'))
+    await links.last().click()
+    assert.match(await page.locator('.article-body').innerText(), /正文末尾/)
+    if (width === 1440) {
+      const left = await docs.boundingBox()
+      const center = await page.locator('.article-body').boundingBox()
+      const right = await page.locator('.article-toc').boundingBox()
+      assert.ok(left.x + left.width <= center.x && center.x + center.width <= right.x + 1)
+    }
+  })
+}

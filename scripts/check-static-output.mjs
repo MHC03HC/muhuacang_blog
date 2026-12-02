@@ -1,5 +1,6 @@
+import { wikiFileIdentity } from './wiki-file.mjs'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { resolve, sep } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { parse } from 'yaml'
 import { checkStaticSeo } from './check-static-seo.mjs'
 import { checkPublishedMedia } from './release-media-guard.mjs'
@@ -42,6 +43,7 @@ for (const [collection, route] of [['posts', 'blog'], ['wiki', 'wiki'], ['projec
     failures.push(...(await checkMediaReferences(markdown, media.files)).map(error => `${file}：${error}`))
     const frontmatter = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || ''
     const data = parse(frontmatter)
+    if (collection === 'wiki') Object.assign(data, wikiFileIdentity(relative(resolve('content/wiki'), file), data.slug))
     const slug = data?.slug
     if (!slug || !/^[a-zA-Z0-9_-]+$/.test(slug)) {
       failures.push(`${file} 缺少可检查的 slug`)

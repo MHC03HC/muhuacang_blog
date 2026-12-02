@@ -6,6 +6,7 @@ import { parseFragment } from 'parse5'
 import { siteOrigin } from '../app/utils/seo.ts'
 import { createParseProcessor, parseMarkdown } from '@nuxtjs/mdc/runtime'
 import remarkMath from 'remark-math'
+import { wikiFileIdentity } from './wiki-file.mjs'
 import { postSchema, wikiSchema, projectSchema } from '../project-schema.ts'
 import { isCalendarDate } from '../app/utils/projects.ts'
 import { videoSource, videoTracks } from '../app/utils/videoMedia.ts'
@@ -163,6 +164,15 @@ export async function checkContent(root, target) {
         const header = source.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)
         if (!header) throw Error('第 1 行 缺少 YAML Frontmatter')
         const data = parse(header[1], { maxAliasCount: 0 })
+        if (collection === 'wiki' && data && typeof data === 'object') {
+          Object.assign(data, wikiFileIdentity(relative(dir, path), data.slug))
+          for (const key of ['navId', 'navParent']) {
+            if (data[key] !== undefined && typeof data[key] !== 'string') {
+              warnings.push(name + ' ' + key + ' 应为字符串，已忽略此导航字段')
+              delete data[key]
+            }
+          }
+        }
         const headerLines = header[1].split(/\r?\n/)
         const fieldLine = key => Math.max(1, headerLines.findIndex(line => line.startsWith(key + ':')) + 2)
         if (typeof data?.slug === 'string') {
@@ -179,7 +189,7 @@ export async function checkContent(root, target) {
           if (key === 'draft' && data[key] === true) errors.push(name + ' 第 ' + fieldLine(key) + ' 行 draft 无法隐藏正式集合中的文章，请移动至集合外')
           else if (key !== 'seo' && !Object.hasOwn(schema.shape, key)) warnings.push(name + ' 第 ' + fieldLine(key) + ' 行 本集合未定义作者字段 ' + key + '，请核对字段名')
         }
-        for (const key of ['title', 'description']) if (!data[key].trim()) errors.push(name + ' 第 ' + fieldLine(key) + ' 行 ' + key + ' 不能为空白')
+        for (const key of ['title', 'description']) if (!(collection === 'wiki' && key === 'description' && data[key] === undefined) && !data[key].trim()) errors.push(name + ' 第 ' + fieldLine(key) + ' 行 ' + key + ' 不能为空白')
         if (parsed.data.tags?.some(tag => !tag.trim()) || new Set(parsed.data.tags).size !== (parsed.data.tags?.length ?? 0)) warnings.push(name + ' 第 ' + fieldLine('tags') + ' 行 标签为空或重复，请核对标签')
         if (!/^[a-zA-Z0-9_-]+$/.test(data.slug)) errors.push(name + ' 第 ' + fieldLine('slug') + ' 行 slug 不符合正式静态路由要求')
         for (const key of ['date', 'updated', 'startDate']) if (data[key] && !isCalendarDate(data[key])) errors.push(name + ' 第 ' + fieldLine(key) + ' 行 日期无效：' + key)

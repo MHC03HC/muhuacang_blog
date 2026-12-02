@@ -34,10 +34,13 @@ export const postSchema = z.object({
 
 export const wikiSchema = z.object({
   title: z.string().min(1),
-  slug: z.string().min(1),
-  description: z.string().min(1),
+  slug: z.string().default(''),
+  topic: z.string().default(''),
+  navId: z.string().default(''),
+  navParent: z.string().default(''),
+  description: z.string().default(''),
   category: z.string().default(''),
-  updated: articleDate,
+  updated: articleDate.or(z.literal('')).default(''),
   tags: z.array(z.string()).default([]),
   related: z.array(z.string()).default([])
 })
