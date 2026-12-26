@@ -1,3 +1,16 @@
+---
+title: "iLQR 概览"
+slug: ilqr-overview
+topicIndex: true
+description: "从有限时域 LQR 到 iLQR，串起代价、反馈增益与反向递推。"
+category: 算法学习
+updated: "2026-12-24"
+tags:
+  - "iLQR"
+  - "最优控制"
+  - "学习笔记"
+---
+
 # ILQR
 
 ## 1\.基础知识

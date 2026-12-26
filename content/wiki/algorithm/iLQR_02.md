@@ -1,3 +1,15 @@
+---
+title: "梯度、雅可比矩阵与海森矩阵"
+slug: ilqr-derivatives
+description: "区分动力学与代价的导数，并推导末端误差的梯度。"
+category: 算法学习
+updated: "2026-12-24"
+tags:
+  - "iLQR"
+  - "最优控制"
+  - "学习笔记"
+---
+
 # 梯度、雅可比矩阵与海森矩阵
 
 ## 01. 学习目标
